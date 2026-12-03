@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { Types } from 'mongoose';
 import { parseEnv } from '../config/env.js';
+import { redactRedisError } from '../shared/cache.js';
 import { createApp } from '../app.js';
 import { hashPassword, verifyPassword } from '../modules/auth/password.js';
 import { decryptField, encryptField, keyRingFromHex, randomToken, safeEqualHex, sha256Hex } from '../utils/crypto.js';
@@ -36,6 +37,26 @@ describe('environment validation', () => {
       parseEnv({ ...good, NODE_ENV: 'production', APP_ORIGIN: 'http://x.com', SESSION_SECRET: `replace-me${'0'.repeat(54)}` } as NodeJS.ProcessEnv),
     ).toThrow();
     expect(() => parseEnv({ ...good, NODE_ENV: 'production', APP_ORIGIN: 'https://x.com' } as NodeJS.ProcessEnv)).toThrow(/REDIS_URL/);
+  });
+  it('accepts only Redis URL schemes and never includes the supplied URL in validation errors', () => {
+    expect(parseEnv({ ...good, REDIS_URL: 'rediss://default:secret@redis.example.com:6379' } as NodeJS.ProcessEnv).REDIS_URL)
+      .toBe('rediss://default:secret@redis.example.com:6379');
+    expect(() => parseEnv({ ...good, REDIS_URL: '//default:secret@redis.example.com:6379' } as NodeJS.ProcessEnv))
+      .toThrow(/REDIS_URL/);
+    try {
+      parseEnv({ ...good, REDIS_URL: '//default:secret@redis.example.com:6379' } as NodeJS.ProcessEnv);
+    } catch (error) {
+      expect((error as Error).message).not.toContain('secret');
+    }
+  });
+});
+
+describe('Redis error sanitization', () => {
+  it('redacts credentials from scheme-less and standard Redis URLs', () => {
+    expect(redactRedisError('connect ENOENT //default:secret@redis.example.com:6379'))
+      .toBe('connect ENOENT //[redacted]@redis.example.com:6379');
+    expect(redactRedisError('failed rediss://default:secret@redis.example.com:6379'))
+      .toBe('failed rediss://[redacted]@redis.example.com:6379');
   });
 });
 

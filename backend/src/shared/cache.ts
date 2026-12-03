@@ -10,6 +10,11 @@ import { logger } from './logger.js';
 let client: Redis | null | undefined;
 let lastRedisWarningAt = 0;
 let suppressedRedisErrors = 0;
+
+export function redactRedisError(message: string): string {
+  return message.replace(/(rediss?:\/\/|\/\/)[^/\s@]+@/gi, '$1[redacted]@').slice(0, 200);
+}
+
 export function redis(): Redis | null {
   if (client !== undefined) return client;
   const url = env().REDIS_URL;
@@ -22,7 +27,7 @@ export function redis(): Redis | null {
       return;
     }
     const errCode = 'code' in e && typeof e.code === 'string' ? e.code : undefined;
-    const errMessage = e.message.replace(/(rediss?:\/\/)[^\s@]+@/gi, '$1[redacted]@').slice(0, 200);
+    const errMessage = redactRedisError(e.message);
     logger.warn({ errName: e.name, errCode, errMessage, suppressed: suppressedRedisErrors }, 'redis error');
     lastRedisWarningAt = now;
     suppressedRedisErrors = 0;

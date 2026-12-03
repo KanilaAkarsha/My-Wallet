@@ -13,7 +13,7 @@ const schema = z
 
     MONGODB_URI: z.string().min(1),
     MONGODB_MAX_POOL_SIZE: z.coerce.number().int().min(1).max(200).default(20),
-    REDIS_URL: z.string().optional(),
+    REDIS_URL: z.string().url().refine((value) => /^rediss?:\/\//i.test(value), 'must use redis:// or rediss://').optional(),
 
     SESSION_SECRET: hex32,
     FIELD_ENCRYPTION_KEY: hex32,
