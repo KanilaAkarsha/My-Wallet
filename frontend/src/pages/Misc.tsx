@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { useGet, useSend } from '@/components/ui/hooks';
 import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Modal, PageHeader, Select, Skeleton } from '@/components/ui/primitives';
+import { apiUrl } from '@/lib/api';
 import { fmtDate } from '@/lib/utils';
 import { PlanGate } from './Planning';
 
@@ -49,12 +50,12 @@ export function ReportsPage() {
   return (
     <div className="space-y-4">
       <PageHeader title="Reports" sub={list.data?.historyWindowMonths ? `Your plan covers the last ${list.data.historyWindowMonths} months of reporting. Your stored history is never removed.` : undefined}
-        action={<a href="/api/v1/reports/transactions.csv"><Button variant="outline">Download all transactions (CSV)</Button></a>} />
+        action={<a href={apiUrl('/reports/transactions.csv')}><Button variant="outline">Download all transactions (CSV)</Button></a>} />
       <Select value={name} onChange={(e) => setName(e.target.value)} aria-label="Report" className="max-w-xs">{reports.map((r) => <option key={r.name} value={r.name}>{r.name.replace(/-/g, ' ')}{r.available ? '' : ' (upgrade)'}</option>)}</Select>
       {report.error ? <PlanGate error={report.error} /> : report.isLoading ? <Skeleton className="h-48" /> : report.data && (
         <Card className="overflow-x-auto">
           <div className="flex items-center justify-between p-4"><div><h2 className="font-semibold">{report.data.title}</h2><p className="text-xs text-muted-foreground">{report.data.subtitle}</p></div>
-            <div className="flex gap-2"><a href={`/api/v1/reports/${name}?format=csv`}><Button size="sm" variant="outline">CSV</Button></a><a href={`/api/v1/reports/${name}?format=pdf`}><Button size="sm" variant="outline">PDF</Button></a></div></div>
+            <div className="flex gap-2"><a href={apiUrl(`/reports/${name}?format=csv`)}><Button size="sm" variant="outline">CSV</Button></a><a href={apiUrl(`/reports/${name}?format=pdf`)}><Button size="sm" variant="outline">PDF</Button></a></div></div>
           {report.data.window?.limitedByPlan && <p className="px-4 pb-2 text-xs text-warn">Shortened to your plan's {report.data.window.planMonths}-month reporting window.</p>}
           <table className="w-full text-sm"><thead><tr className="border-y bg-muted/50 text-left">{report.data.columns.map((c: string) => <th key={c} className="px-4 py-2 font-medium">{c}</th>)}</tr></thead>
             <tbody>{report.data.rows.map((r: string[], i: number) => <tr key={i} className="border-b last:border-0">{r.map((c, j) => <td key={j} className={`px-4 py-2 ${j ? 'num' : ''}`}>{c}</td>)}</tr>)}</tbody></table>

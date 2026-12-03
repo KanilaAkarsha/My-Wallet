@@ -5,7 +5,7 @@ import { NavLink, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { useGet, useSend } from '@/components/ui/hooks';
 import { Badge, Button, Card, CardHeader, ErrorBox, Field, Input, PageHeader, Progress, Select, Skeleton, Toggle } from '@/components/ui/primitives';
-import { post } from '@/lib/api';
+import { apiUrl, post } from '@/lib/api';
 import { cn, fmtDate } from '@/lib/utils';
 import { useAuth } from '@/store/auth';
 import { useUI } from '@/store/ui';
@@ -130,7 +130,7 @@ function DataTab() {
   const del = useSend('POST', '/profile/delete-account', { onSuccess: () => { clear(); nav('/login'); } });
   return (
     <div className="max-w-2xl space-y-4">
-      <Card className="space-y-3 p-5"><h2 className="text-sm font-semibold">Export your data</h2><p className="text-sm text-muted-foreground">Download everything MyWallet holds about you as JSON.</p><a href="/api/v1/profile/export"><Button variant="outline">Download export</Button></a></Card>
+      <Card className="space-y-3 p-5"><h2 className="text-sm font-semibold">Export your data</h2><p className="text-sm text-muted-foreground">Download everything MyWallet holds about you as JSON.</p><a href={apiUrl('/profile/export')}><Button variant="outline">Download export</Button></a></Card>
       <Card className="space-y-3 border-expense/30 p-5"><h2 className="text-sm font-semibold text-expense">Delete account</h2><p className="text-sm text-muted-foreground">Closes your account now and permanently erases your data after a 30-day grace period.</p>
         <Input type="password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} aria-label="Password" /><Input placeholder='Type "DELETE" to confirm' value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-label="Confirmation" />
         {del.error && <ErrorBox error={del.error} />}<Button variant="danger" disabled={!pw || confirm !== 'DELETE'} loading={del.isPending} onClick={() => del.mutate({ password: pw, confirm: 'DELETE' } as any)}>Delete my account</Button></Card>

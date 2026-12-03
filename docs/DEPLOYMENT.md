@@ -14,10 +14,13 @@ Run the full suite including MongoDB tests:
 MONGODB_TEST_URI='mongodb://localhost:27017/mywallet_test?replicaSet=rs0&directConnection=true' npm test
 ```
 
-## Production (outline — not yet exercised)
+## Production on Render
 - **MongoDB Atlas** M10+ (replica set by default; enable backups/PITR, encryption at rest, IP allow-list).
-- **Redis** (managed) — required in production by env validation.
-- **API** on Render (or similar) from `docker/server.Dockerfile`; set every var in `.env.example`; `NODE_ENV=production`, `APP_ORIGIN=https://…`. If the SPA (Vercel) and API are on different sites use `COOKIE_SAMESITE=none`.
+- Create a Render **Key Value** service in the same region as the API. Set the API's `REDIS_URL` to that service's **internal URL**; don't use the external URL for a service running on Render.
+- Deploy `backend/` as a Render **Web Service** with root directory `backend`, build command `npm ci && npm run build`, start command `npm start`, and health-check path `/health`. Do not use `npm run dev` in production.
+- Deploy `frontend/` as a Render **Static Site** with root directory `frontend`, build command `npm ci && npm run build`, and publish directory `dist`. Add a rewrite from `/*` to `/index.html` so React Router routes such as `/login` load the app. Set frontend build variable `VITE_API_URL` to the API's public origin (for example, `https://my-wallet-gzdo.onrender.com`, no trailing slash).
+- On the API, set `NODE_ENV=production`, `APP_ORIGIN` to the exact frontend origin, and `COOKIE_SAMESITE=none` for the separate frontend/API sites; leave `COOKIE_DOMAIN` unset. Set `MONGODB_URI`, `SESSION_SECRET`, and `FIELD_ENCRYPTION_KEY` to valid production values, and configure the other required environment variables from `backend/src/config/env.ts`. Do not put secrets in frontend variables.
+- If Redis errors continue, the API log now includes a redacted error message and code, and consolidates repeated connection errors to one warning per 30 seconds. Check the URL, region, and TLS requirements in the Render Key Value **Connect** panel.
 - Separate dev/staging/prod databases and secrets; never commit `.env`.
 - Mail transport and payment provider are **not configured/implemented yet**.
 
@@ -25,7 +28,7 @@ MONGODB_TEST_URI='mongodb://localhost:27017/mywallet_test?replicaSet=rs0&directC
 Atlas continuous backup + PITR; test a restore into staging before pilot. Documented procedure to be completed in Phase 8.
 
 ## Client container (added)
-`docker compose up --build` now also builds `docker/client.Dockerfile` (Vite build served by nginx on :8080, proxying `/api/` to the server so cookies stay same-origin). Set `APP_ORIGIN=http://localhost:8080` in `.env` for local compose use; production must be https. These Dockerfiles were **not built in the authoring sandbox** (no Docker daemon) — check the first build.
+`docker compose up --build` builds the Vite frontend served by nginx on :8080, proxying `/api/` to the server so cookies stay same-origin. Set `APP_ORIGIN=http://localhost:8080` in `.env` for local compose use; production must be https.
 
 ## Mail
 Set `SMTP_URL` (e.g. `smtps://user:pass@host:465`) and `EMAIL_FROM`. Without it production sends no email; with `REQUIRE_EMAIL_VERIFICATION` on (default in production) users cannot log in until verified, so configure SMTP before launch.

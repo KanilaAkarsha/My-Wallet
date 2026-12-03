@@ -7,7 +7,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { TransactionForm } from '@/components/TransactionForm';
 import { useGet, useSend } from '@/components/ui/hooks';
 import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Modal, Money, PageHeader, Select, Skeleton, Textarea } from '@/components/ui/primitives';
-import { api, uploadFile } from '@/lib/api';
+import { api, apiUrl, uploadFile } from '@/lib/api';
 import { cn, fmtDate } from '@/lib/utils';
 
 const signOf = (t: any): 'in' | 'out' | 'neutral' => {
@@ -79,7 +79,7 @@ function Attachments({ t }: { t: any }) {
     <div className="space-y-2 border-t pt-4">
       <h2 className="text-sm font-semibold">Receipts</h2>
       {t.attachmentIds.length === 0 && <p className="text-sm text-muted-foreground">No receipts attached.</p>}
-      <ul className="space-y-1 text-sm">{t.attachmentIds.map((id: string, i: number) => <li key={id} className="flex items-center justify-between"><a className="text-brand underline" href={`/api/v1/attachments/${id}`} target="_blank" rel="noreferrer">Receipt {i + 1}</a><Button size="sm" variant="ghost" onClick={() => window.confirm('Delete this receipt?') && del.mutate(id)}>Delete</Button></li>)}</ul>
+      <ul className="space-y-1 text-sm">{t.attachmentIds.map((id: string, i: number) => <li key={id} className="flex items-center justify-between"><a className="text-brand underline" href={apiUrl(`/attachments/${id}`)} target="_blank" rel="noreferrer">Receipt {i + 1}</a><Button size="sm" variant="ghost" onClick={() => window.confirm('Delete this receipt?') && del.mutate(id)}>Delete</Button></li>)}</ul>
       <label className="inline-block"><span className="sr-only">Attach receipt</span><input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" className="text-sm" onChange={(e) => { const f = e.target.files?.[0]; if (f) up.mutate(f); e.target.value = ''; }} /></label>
       {up.isPending && <p className="text-xs text-muted-foreground">Uploading…</p>}
       {(up.error || del.error) && <ErrorBox error={up.error ?? del.error} />}

@@ -8,12 +8,29 @@ import { logger } from './logger.js';
  * so stale data cannot outlive a change; balances and anything authoritative are NEVER served from here.
  */
 let client: Redis | null | undefined;
+let lastRedisWarningAt = 0;
+let suppressedRedisErrors = 0;
 export function redis(): Redis | null {
   if (client !== undefined) return client;
   const url = env().REDIS_URL;
   if (!url) return (client = null);
   client = new Redis(url, { maxRetriesPerRequest: 2, enableOfflineQueue: false, lazyConnect: false });
-  client.on('error', (e) => logger.warn({ errName: e.name }, 'redis error'));
+  client.on('error', (e) => {
+    const now = Date.now();
+    if (now - lastRedisWarningAt < 30_000) {
+      suppressedRedisErrors++;
+      return;
+    }
+    const errCode = 'code' in e && typeof e.code === 'string' ? e.code : undefined;
+    const errMessage = e.message.replace(/(rediss?:\/\/)[^\s@]+@/gi, '$1[redacted]@').slice(0, 200);
+    logger.warn({ errName: e.name, errCode, errMessage, suppressed: suppressedRedisErrors }, 'redis error');
+    lastRedisWarningAt = now;
+    suppressedRedisErrors = 0;
+  });
+  client.on('ready', () => {
+    lastRedisWarningAt = 0;
+    suppressedRedisErrors = 0;
+  });
   return client;
 }
 export async function closeRedis(): Promise<void> {

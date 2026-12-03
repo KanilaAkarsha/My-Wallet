@@ -13,6 +13,8 @@ let onUnauthorized: () => void = () => undefined;
 export const setUnauthorizedHandler = (fn: () => void) => { onUnauthorized = fn; };
 
 const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+const API_BASE_URL = `${(import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')}/api/v1`;
+export const apiUrl = (path: string) => `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
 
 export async function api<T = any>(method: string, path: string, body?: unknown, opts: { idempotent?: boolean; key?: string; query?: Record<string, unknown> } = {}): Promise<T> {
   const qs = opts.query ? '?' + new URLSearchParams(Object.entries(opts.query).filter(([, v]) => v !== undefined && v !== '' && v !== null).map(([k, v]) => [k, String(v)])).toString() : '';
@@ -20,7 +22,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET' && csrf) headers['X-CSRF-Token'] = csrf;
   if (opts.idempotent || opts.key) headers['Idempotency-Key'] = opts.key ?? newKey();
-  const res = await fetch(`/api/v1${path}${qs}`, { method, headers, credentials: 'include', body: body !== undefined ? JSON.stringify(body) : undefined });
+  const res = await fetch(`${apiUrl(path)}${qs}`, { method, headers, credentials: 'include', body: body !== undefined ? JSON.stringify(body) : undefined });
   const text = await res.text();
   const data = text ? safeJson(text) : null;
   if (!res.ok) {
@@ -43,7 +45,7 @@ export async function uploadFile(file: File, query: Record<string, string>): Pro
   const qs = new URLSearchParams({ ...query, name: file.name }).toString();
   const headers: Record<string, string> = { 'Content-Type': file.type || 'application/octet-stream' };
   if (csrf) headers['X-CSRF-Token'] = csrf;
-  const res = await fetch(`/api/v1/attachments?${qs}`, { method: 'POST', headers, credentials: 'include', body: file });
+  const res = await fetch(`${apiUrl('/attachments')}?${qs}`, { method: 'POST', headers, credentials: 'include', body: file });
   const data = safeJson(await res.text());
   if (!res.ok) { const e = (data as any)?.error ?? {}; throw new ApiError(res.status, e.code ?? 'ERROR', e.message ?? 'Upload failed', e.details); }
   return data as { id: string };
