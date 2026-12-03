@@ -38,13 +38,14 @@ describe('environment validation', () => {
     ).toThrow();
     expect(() => parseEnv({ ...good, NODE_ENV: 'production', APP_ORIGIN: 'https://x.com' } as NodeJS.ProcessEnv)).toThrow(/REDIS_URL/);
   });
-  it('accepts only Redis URL schemes and never includes the supplied URL in validation errors', () => {
+  it('accepts Redis URLs and upgrades scheme-less network URLs to TLS', () => {
     expect(parseEnv({ ...good, REDIS_URL: 'rediss://default:secret@redis.example.com:6379' } as NodeJS.ProcessEnv).REDIS_URL)
       .toBe('rediss://default:secret@redis.example.com:6379');
-    expect(() => parseEnv({ ...good, REDIS_URL: '//default:secret@redis.example.com:6379' } as NodeJS.ProcessEnv))
-      .toThrow(/REDIS_URL/);
+    expect(parseEnv({ ...good, REDIS_URL: '//default:secret@redis.example.com:6379' } as NodeJS.ProcessEnv).REDIS_URL)
+      .toBe('rediss://default:secret@redis.example.com:6379');
+    expect(() => parseEnv({ ...good, REDIS_URL: 'https://default:secret@redis.example.com' } as NodeJS.ProcessEnv)).toThrow(/REDIS_URL/);
     try {
-      parseEnv({ ...good, REDIS_URL: '//default:secret@redis.example.com:6379' } as NodeJS.ProcessEnv);
+      parseEnv({ ...good, REDIS_URL: 'https://default:secret@redis.example.com' } as NodeJS.ProcessEnv);
     } catch (error) {
       expect((error as Error).message).not.toContain('secret');
     }
