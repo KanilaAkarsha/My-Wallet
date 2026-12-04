@@ -15,6 +15,8 @@ MONGODB_TEST_URI='mongodb://localhost:27017/mywallet_test?replicaSet=rs0&directC
 ```
 
 ## Production on Render
+- The repository includes [`render.yaml`](../render.yaml) to configure the API with the production build/start commands and to create and wire a Render Key Value service. If you already created the API manually, change its **Build Command** to `npm ci && npm run build`, its **Start Command** to `npm start`, and its health check to `/health`; the YAML only applies when creating or syncing a Render Blueprint.
+- In the existing service's Environment settings, replace the malformed `REDIS_URL` with the Key Value service's **internal connection string** (it starts with `redis://`). Do not include quotes, a trailing slash, or paste an HTTPS REST endpoint. With the Blueprint, Render supplies this value automatically.
 - **MongoDB Atlas** M10+ (replica set by default; enable backups/PITR, encryption at rest, IP allow-list).
 - Create a Render **Key Value** service in the same region as the API. Set the API's `REDIS_URL` to that service's **internal URL**; don't use the external URL for a service running on Render. For Upstash, use its full Redis TCP URL (`rediss://default:<password>@<host>:6379`), not the HTTPS REST URL. A scheme-less `//default:...@host:6379` value is normalized to `rediss://` for compatibility.
 - Deploy `backend/` as a Render **Web Service** with root directory `backend`, build command `npm ci && npm run build`, start command `npm start`, and health-check path `/health`. Do not use `npm run dev` in production.
