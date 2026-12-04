@@ -69,6 +69,7 @@ export function createApp(): Express {
   });
 
   app.get('/health', (_req, res) => void res.json({ status: 'ok' }));
+  app.get('/', (_req, res) => void res.json({ status: 'ok', service: 'mywallet-api', health: '/health', api: '/api/v1' }));
 
   if (!env().isProd || process.env.ENABLE_API_DOCS === 'true') {
     const spec = buildOpenApi();
