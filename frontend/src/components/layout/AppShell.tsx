@@ -1,4 +1,4 @@
-import { GraduationCap, Bell, Eye, EyeOff, Landmark, LayoutDashboard, LogOut, Menu, Moon, PiggyBank, Plus, Receipt, Settings, Shield, Sun, Target, Repeat, CreditCard, BarChart3, Lightbulb, Wallet, Tags, ArrowLeftRight, CalendarClock, HandCoins, TrendingDown, TrendingUp, ChevronsLeft, ScanLine } from 'lucide-react';
+import { GraduationCap, Bell, Eye, EyeOff, Landmark, LayoutDashboard, LogOut, Menu, Moon, PiggyBank, Plus, Receipt, Settings, Shield, Sun, Target, Repeat, CreditCard, BarChart3, Lightbulb, Wallet, Tags, ArrowLeftRight, CalendarClock, HandCoins, TrendingDown, TrendingUp, ChevronsLeft, ScanLine, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { QuickAddHost } from '@/components/TransactionForm';
@@ -26,6 +26,7 @@ const NAV = [
   { to: '/planner', label: 'Planner', icon: GraduationCap },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
   { to: '/insights', label: 'Insights', icon: Lightbulb },
+  { to: '/profile', label: 'Profile', icon: UserRound },
 ];
 const BOTTOM = [
   { to: '/dashboard', label: 'Home', icon: LayoutDashboard },
@@ -44,6 +45,7 @@ export function AppShell() {
   const unread = useGet<{ unreadCount?: number }>(['notifications', 'bell'], '/notifications', { limit: 20, unread: 'true' });
   const count = unread.data?.unreadCount ?? 0;
   const isDark = document.documentElement.classList.contains('dark');
+  const signOut = () => { void logout().catch(() => undefined).finally(() => nav('/login', { replace: true })); };
 
   return (
     <div className="flex min-h-dvh">
@@ -70,6 +72,7 @@ export function AppShell() {
           </Button>
           <Button variant="primary" size="sm" className="hidden md:inline-flex" onClick={() => setQuickAdd(true)}><Plus className="h-4 w-4" />Add</Button>
           <Button variant="ghost" size="icon" onClick={() => nav('/settings/profile')} aria-label="Settings"><Settings className="h-4 w-4" /></Button>
+          <Button variant="ghost" size="sm" onClick={signOut} aria-label="Log out"><LogOut className="h-4 w-4" /><span className="hidden sm:inline">Log out</span></Button>
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-28 sm:px-6 md:pb-8"><Outlet /></main>
       </div>
@@ -89,7 +92,7 @@ export function AppShell() {
             {NAV.map((n) => <NavLink key={n.to} to={n.to} className={linkCls} onClick={() => setMore(false)}><n.icon className="h-4 w-4" />{n.label}</NavLink>)}
             <NavLink to="/settings/profile" className={linkCls} onClick={() => setMore(false)}><Settings className="h-4 w-4" />Settings</NavLink>
             {(me?.role === 'admin' || me?.role === 'super_admin') && <NavLink to="/admin" className={linkCls} onClick={() => setMore(false)}><Shield className="h-4 w-4" />Admin</NavLink>}
-            <button className={cn(linkCls({ isActive: false }), 'w-full')} onClick={() => void logout().then(() => nav('/login'))}><LogOut className="h-4 w-4" />Log out</button>
+            <button className={cn(linkCls({ isActive: false }), 'w-full')} onClick={signOut}><LogOut className="h-4 w-4" />Log out</button>
           </div>
         </div>
       )}

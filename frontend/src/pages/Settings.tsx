@@ -19,7 +19,7 @@ export function SettingsPage() {
   if (!TABS.some(([t]) => t === tab) && tab !== 'subscription') return <Navigate to="/settings/profile" replace />;
   return (
     <div>
-      <PageHeader title="Settings" />
+      <PageHeader title={tab === 'profile' ? 'Profile' : 'Settings'} />
       <div className="mb-4 flex gap-1 overflow-x-auto" role="tablist">{TABS.map(([t, l]) => <NavLink key={t} to={`/settings/${t}`} role="tab" className={({ isActive }) => cn('whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium', isActive ? 'bg-brand-soft text-brand' : 'text-muted-foreground hover:bg-muted')}>{l}</NavLink>)}</div>
       {tab === 'profile' && <ProfileTab />}{tab === 'preferences' && <PreferencesTab />}{tab === 'security' && <SecurityTab />}{(tab === 'billing' || tab === 'subscription') && <BillingTab />}{tab === 'data' && <DataTab />}
     </div>

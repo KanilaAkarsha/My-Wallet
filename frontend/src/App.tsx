@@ -80,7 +80,7 @@ export default function App() {
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/insights" element={<InsightsPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
-              <Route path="/profile" element={<Navigate to="/settings/profile" replace />} />
+              <Route path="/profile" element={<SettingsPage />} />
               <Route path="/settings" element={<Navigate to="/settings/profile" replace />} />
               <Route path="/settings/:tab" element={<SettingsPage />} />
             </Route>
