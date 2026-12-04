@@ -2,11 +2,13 @@
 import { Schema, model } from 'mongoose';
 import { baseOptions, currencyField, minorField, ref, softDelete, userRef } from './common.js';
 
+export const ACCOUNT_TYPES = ['cash', 'savings', 'current', 'bank', 'ewallet', 'investment', 'brokerage', 'fixed_deposit', 'retirement', 'crypto', 'real_estate', 'other'] as const;
+
 const accountSchema = new Schema<any>(
   {
     userId: userRef(),
     name: { type: String, required: true, trim: true, maxlength: 80 },
-    type: { type: String, enum: ['cash', 'savings', 'current', 'bank', 'ewallet', 'other'], required: true },
+    type: { type: String, enum: ACCOUNT_TYPES, required: true },
     currency: { ...currencyField(), immutable: true },
     openingBalanceMinor: minorField(),
     notes: { type: String, maxlength: 500 },

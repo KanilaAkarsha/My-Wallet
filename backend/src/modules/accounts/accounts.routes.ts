@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { Account, Transaction } from '../../database/models/index.js';
+import { ACCOUNT_TYPES, Account, Transaction } from '../../database/models/index.js';
 import { oid } from '../../database/models/common.js';
 import { authed, requireAuth } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
@@ -13,18 +13,17 @@ import { findOwned } from '../../shared/ownership.js';
 import { isSupportedCurrency } from '../../services/finance/money.js';
 import { badRequest } from '../../shared/errors.js';
 
-const types = ['cash', 'savings', 'current', 'bank', 'ewallet', 'other'] as const;
 const createBody = z
   .object({
     name: z.string().trim().min(1).max(80),
-    type: z.enum(types),
+    type: z.enum(ACCOUNT_TYPES),
     currency: currencyCode.optional(),
     openingBalance: signedDecimal.default('0'),
     notes: z.string().max(500).optional(),
     hidden: z.boolean().optional(),
   })
   .strict();
-const updateBody = z.object({ name: z.string().trim().min(1).max(80), notes: z.string().max(500).nullable(), hidden: z.boolean(), type: z.enum(types) }).partial().strict();
+const updateBody = z.object({ name: z.string().trim().min(1).max(80), notes: z.string().max(500).nullable(), hidden: z.boolean(), type: z.enum(ACCOUNT_TYPES) }).partial().strict();
 
 export const dto = (a: any, balanceMinor?: bigint) => ({
   id: String(a._id),

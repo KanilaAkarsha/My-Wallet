@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { Account, AuditLog, Attachment, Bill, Budget, Category, Debt, DebtPayment, FinancialInsight, IdempotencyRecord, Notification, Profile, RecurringOccurrence, RecurringTransaction, SavingsContribution, SavingsGoal, Session, Subscription, Transaction, User, BillingSubscription, Payment } from '../../database/models/index.js';
+import { ACCOUNT_TYPES, Account, AuditLog, Attachment, Bill, Budget, Category, Debt, DebtPayment, FinancialInsight, IdempotencyRecord, Notification, Profile, RecurringOccurrence, RecurringTransaction, SavingsContribution, SavingsGoal, Session, Subscription, Transaction, User, BillingSubscription, Payment } from '../../database/models/index.js';
 import { authed, requireAuth, SESSION_COOKIE } from '../../middleware/auth.js';
 import { idempotent } from '../../middleware/idempotency.js';
 import { authLimiter } from '../../middleware/security.js';
@@ -34,7 +34,7 @@ const onboarding = z.object({
   displayName: z.string().trim().min(1).max(80).optional(), country: z.string().length(2).toUpperCase().default('LK'), currency: currencyCode.default('LKR'),
   incomeRange: z.enum(['<50k', '50k-100k', '100k-250k', '250k-500k', '500k+']).nullable().optional(), occupation: z.enum(['student', 'employed', 'freelancer', 'other']).nullable().optional(),
   goals: z.array(z.string().trim().max(60)).max(12).default([]),
-  accounts: z.array(z.object({ name: z.string().trim().min(1).max(80), type: z.enum(['cash', 'savings', 'current', 'bank', 'ewallet', 'other']), startingBalance: signedDecimal.default('0') }).strict()).max(10).default([]),
+  accounts: z.array(z.object({ name: z.string().trim().min(1).max(80), type: z.enum(ACCOUNT_TYPES), startingBalance: signedDecimal.default('0') }).strict()).max(10).default([]),
 }).strict(); // every field is optional/skippable; income is never required
 
 export const profileRouter = Router();
