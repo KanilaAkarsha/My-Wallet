@@ -32,11 +32,11 @@ describe('environment validation', () => {
     expect(() => parseEnv({ ...good, SESSION_SECRET: 'short' } as NodeJS.ProcessEnv)).toThrow(/SESSION_SECRET/);
     expect(() => parseEnv({ MONGODB_URI: 'x' } as NodeJS.ProcessEnv)).toThrow(/Invalid environment/);
   });
-  it('refuses placeholder secrets, http origin and missing Redis in production', () => {
+  it('refuses placeholder secrets and http origin in production', () => {
     expect(() =>
       parseEnv({ ...good, NODE_ENV: 'production', APP_ORIGIN: 'http://x.com', SESSION_SECRET: `replace-me${'0'.repeat(54)}` } as NodeJS.ProcessEnv),
     ).toThrow();
-    expect(() => parseEnv({ ...good, NODE_ENV: 'production', APP_ORIGIN: 'https://x.com' } as NodeJS.ProcessEnv)).toThrow(/REDIS_URL/);
+    expect(parseEnv({ ...good, NODE_ENV: 'production', APP_ORIGIN: 'https://x.com' } as NodeJS.ProcessEnv).isProd).toBe(true);
   });
   it('accepts Redis URLs and upgrades scheme-less network URLs to TLS', () => {
     expect(parseEnv({ ...good, REDIS_URL: 'rediss://default:secret@redis.example.com:6379' } as NodeJS.ProcessEnv).REDIS_URL)

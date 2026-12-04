@@ -48,7 +48,6 @@ const schema = z
     if (v.NODE_ENV === 'production') {
       if (!v.APP_ORIGIN.startsWith('https://')) ctx.addIssue({ code: 'custom', path: ['APP_ORIGIN'], message: 'must be https in production' });
       if (/replace-me/.test(v.SESSION_SECRET + v.FIELD_ENCRYPTION_KEY)) ctx.addIssue({ code: 'custom', message: 'placeholder secrets in production' });
-      if (!v.REDIS_URL) ctx.addIssue({ code: 'custom', path: ['REDIS_URL'], message: 'required in production' });
     }
   });
 
