@@ -1,5 +1,5 @@
 import { GraduationCap, Bell, Eye, EyeOff, Landmark, LayoutDashboard, LogOut, Menu, Moon, PiggyBank, Plus, Receipt, Settings, Shield, Sun, Target, Repeat, CreditCard, BarChart3, Lightbulb, Wallet, Tags, ArrowLeftRight, CalendarClock, HandCoins, TrendingDown, TrendingUp, ChevronsLeft, ScanLine, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { QuickAddHost } from '@/components/TransactionForm';
 import { Button } from '@/components/ui/primitives';
@@ -37,6 +37,8 @@ const BOTTOM = [
 
 const linkCls = ({ isActive }: { isActive: boolean }) => cn('flex items-center gap-3 rounded-md px-3 min-h-10 text-sm font-medium', isActive ? 'bg-brand-soft text-brand' : 'text-muted-foreground hover:bg-muted hover:text-foreground');
 
+const getGreeting = (hour: number) => hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+
 export function AppShell() {
   const { me, logout } = useAuth();
   const { setTheme, hideBalances, toggleBalances, sidebarCollapsed, toggleSidebar, setQuickAdd } = useUI();
@@ -45,11 +47,22 @@ export function AppShell() {
   const profile = useGet<{ displayName?: string | null }>(['profile'], '/profile');
   const unread = useGet<{ unreadCount?: number }>(['notifications', 'bell'], '/notifications', { limit: 20, unread: 'true' });
   const count = unread.data?.unreadCount ?? 0;
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const [greeting, setGreeting] = useState(() => getGreeting(new Date().getHours()));
   const greetingName = profile.data?.displayName?.trim() || me?.name?.trim() || 'there';
   const isDark = document.documentElement.classList.contains('dark');
   const signOut = () => { void logout().catch(() => undefined).finally(() => nav('/login', { replace: true })); };
+
+  useEffect(() => {
+    const updateGreeting = () => setGreeting(getGreeting(new Date().getHours()));
+    const timer = window.setInterval(updateGreeting, 60_000);
+    window.addEventListener('focus', updateGreeting);
+    document.addEventListener('visibilitychange', updateGreeting);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', updateGreeting);
+      document.removeEventListener('visibilitychange', updateGreeting);
+    };
+  }, []);
 
   return (
     <div className="flex min-h-dvh">
