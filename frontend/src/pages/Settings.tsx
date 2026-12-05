@@ -14,7 +14,7 @@ import { useUI } from '@/store/ui';
 import { PlanGate } from './Planning';
 import { passwordRule } from './auth';
 
-const TABS = [['profile', 'Profile'], ['preferences', 'Preferences'], ['security', 'Security'], ['billing', 'Plan & billing'], ['data', 'Privacy & data']] as const;
+const TABS = [['preferences', 'Preferences'], ['security', 'Security'], ['billing', 'Plan & billing'], ['data', 'Privacy & data']] as const;
 const PLAN_LIMIT_LABELS: Record<string, string> = {
   accounts: 'Accounts',
   budgets: 'Budgets',
@@ -43,35 +43,44 @@ function planLimitText(key: string, value: number) {
 }
 
 export function SettingsPage() {
-  const { tab = 'profile' } = useParams();
+  const { tab = 'preferences' } = useParams();
   const { me } = useAuth();
-  if (!TABS.some(([t]) => t === tab) && tab !== 'subscription') return <Navigate to="/settings/profile" replace />;
+  if (!TABS.some(([t]) => t === tab) && tab !== 'subscription') return <Navigate to="/settings/preferences" replace />;
   if (me?.vaultEnabled && tab !== 'security') return <Navigate to="/vault" replace />;
   return (
     <div>
-      <PageHeader title={tab === 'profile' ? 'Profile' : 'Settings'} />
+      <PageHeader title="Settings" />
       {me?.vaultEnabled ? null : <div className="mb-4 flex gap-1 overflow-x-auto" role="tablist">{TABS.map(([t, l]) => <NavLink key={t} to={`/settings/${t}`} role="tab" className={({ isActive }) => cn('whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium', isActive ? 'bg-brand-soft text-brand' : 'text-muted-foreground hover:bg-muted')}>{l}</NavLink>)}</div>}
-      {tab === 'profile' && <ProfileTab />}{tab === 'preferences' && <PreferencesTab />}{tab === 'security' && <SecurityTab />}{(tab === 'billing' || tab === 'subscription') && <BillingTab />}{tab === 'data' && <DataTab />}
+      {tab === 'preferences' && <PreferencesTab />}{tab === 'security' && <SecurityTab />}{(tab === 'billing' || tab === 'subscription') && <BillingTab />}{tab === 'data' && <DataTab />}
     </div>
   );
 }
 
-function ProfileTab() {
+export function ProfilePage() {
+  const { me } = useAuth();
   const { data: p, isLoading } = useGet<any>(['profile'], '/profile');
   const f = useForm<{ displayName: string; currency: string; occupation: string; student: boolean; youngProfessional: boolean }>();
   useEffect(() => { if (p) f.reset({ displayName: p.displayName ?? '', currency: p.currency, occupation: p.occupation ?? '', student: p.modes.student, youngProfessional: p.modes.youngProfessional }); }, [p, f]);
   const save = useSend('PATCH', '/profile');
   if (isLoading) return <Skeleton className="h-48" />;
   return (
-    <Card className="p-5"><form onSubmit={f.handleSubmit((v) => save.mutate({ displayName: v.displayName || undefined, currency: v.currency, occupation: v.occupation || null, modes: { student: v.student, youngProfessional: v.youngProfessional } } as any))} className="max-w-md space-y-4">
-      <Field label="Display name"><Input {...f.register('displayName')} /></Field>
-      <Field label="Currency"><Select {...f.register('currency')}>{['LKR', 'USD', 'EUR', 'GBP', 'INR', 'AUD'].map((c) => <option key={c}>{c}</option>)}</Select></Field>
-      <Field label="Occupation"><Select {...f.register('occupation')}><option value="">Prefer not to say</option><option value="student">Student</option><option value="employed">Employed</option><option value="freelancer">Freelancer</option><option value="other">Other</option></Select></Field>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" {...f.register('student')} /> Student mode (allowance & semester planning)</label>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" {...f.register('youngProfessional')} /> Young professional mode (salary & emergency fund planning)</label>
-      {save.error && <ErrorBox error={save.error} />}{save.isSuccess && <p className="text-sm text-brand">Saved.</p>}
-      <Button type="submit" loading={save.isPending}>Save changes</Button>
-    </form></Card>
+    <div className="max-w-2xl space-y-4">
+      <PageHeader title="Profile" sub="Your account identity and personal preferences." />
+      <Card className="space-y-3 p-5">
+        <h2 className="text-sm font-semibold">Account email</h2>
+        <p className="text-sm">{me?.email}</p>
+        <Badge tone={me?.emailVerified ? 'good' : 'warn'}>{me?.emailVerified ? 'Verified' : 'Not verified'}</Badge>
+      </Card>
+      <Card className="p-5"><form onSubmit={f.handleSubmit((v) => save.mutate({ displayName: v.displayName || undefined, currency: v.currency, occupation: v.occupation || null, modes: { student: v.student, youngProfessional: v.youngProfessional } } as any))} className="max-w-md space-y-4">
+        <Field label="Display name"><Input {...f.register('displayName')} /></Field>
+        <Field label="Currency"><Select {...f.register('currency')}>{['LKR', 'USD', 'EUR', 'GBP', 'INR', 'AUD'].map((c) => <option key={c}>{c}</option>)}</Select></Field>
+        <Field label="Occupation"><Select {...f.register('occupation')}><option value="">Prefer not to say</option><option value="student">Student</option><option value="employed">Employed</option><option value="freelancer">Freelancer</option><option value="other">Other</option></Select></Field>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" {...f.register('student')} /> Student mode (allowance & semester planning)</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" {...f.register('youngProfessional')} /> Young professional mode (salary & emergency fund planning)</label>
+        {save.error && <ErrorBox error={save.error} />}{save.isSuccess && <p className="text-sm text-brand">Saved.</p>}
+        <Button type="submit" loading={save.isPending}>Save changes</Button>
+      </form></Card>
+    </div>
   );
 }
 

@@ -42,8 +42,12 @@ export function AppShell() {
   const { setTheme, hideBalances, toggleBalances, sidebarCollapsed, toggleSidebar, setQuickAdd } = useUI();
   const [more, setMore] = useState(false);
   const nav = useNavigate();
+  const profile = useGet<{ displayName?: string | null }>(['profile'], '/profile');
   const unread = useGet<{ unreadCount?: number }>(['notifications', 'bell'], '/notifications', { limit: 20, unread: 'true' });
   const count = unread.data?.unreadCount ?? 0;
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const greetingName = profile.data?.displayName?.trim() || me?.name?.trim() || 'there';
   const isDark = document.documentElement.classList.contains('dark');
   const signOut = () => { void logout().catch(() => undefined).finally(() => nav('/login', { replace: true })); };
 
@@ -64,14 +68,16 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur sm:px-6">
           <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setMore(true)} aria-label="Open menu"><Menu className="h-5 w-5" /></Button>
-          <div className="flex-1" />
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate text-sm font-medium">{greeting}, {greetingName}</p>
+          </div>
           <Button variant="ghost" size="icon" className="hidden md:inline-flex" onClick={toggleBalances} aria-label={hideBalances ? 'Show balances' : 'Hide balances'} aria-pressed={hideBalances}>{hideBalances ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button>
           <Button variant="ghost" size="icon" className="hidden md:inline-flex" onClick={() => setTheme(isDark ? 'light' : 'dark')} aria-label="Toggle theme">{isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</Button>
           <Button variant="ghost" size="icon" className="relative" onClick={() => nav('/notifications')} aria-label={`Notifications${count ? ` (${count} unread)` : ''}`}>
             <Bell className="h-4 w-4" />{count > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-expense" />}
           </Button>
           <Button variant="primary" size="sm" className="hidden md:inline-flex" onClick={() => setQuickAdd(true)}><Plus className="h-4 w-4" />Add</Button>
-          <Button variant="ghost" size="icon" className="hidden md:inline-flex" onClick={() => nav('/settings/profile')} aria-label="Settings"><Settings className="h-4 w-4" /></Button>
+          <Button variant="ghost" size="icon" className="hidden md:inline-flex" onClick={() => nav('/settings/preferences')} aria-label="Settings"><Settings className="h-4 w-4" /></Button>
           <Button variant="ghost" size="sm" onClick={signOut} aria-label="Log out"><LogOut className="h-4 w-4" /><span className="hidden sm:inline">Log out</span></Button>
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-28 sm:px-6 md:pb-8"><Outlet /></main>
@@ -88,11 +94,10 @@ export function AppShell() {
         <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="absolute inset-0 bg-black/50" onClick={() => setMore(false)} />
           <div className="nav-scrollbar absolute inset-y-0 left-0 w-72 overflow-y-auto bg-card p-3">
-            <p className="px-3 py-2 text-xs text-muted-foreground">{me?.email}</p>
             {NAV.map((n) => <NavLink key={n.to} to={n.to} className={linkCls} onClick={() => setMore(false)}><n.icon className="h-4 w-4" />{n.label}</NavLink>)}
             <button className={cn(linkCls({ isActive: false }), 'w-full')} onClick={toggleBalances}><Eye className="h-4 w-4" />{hideBalances ? 'Show balances' : 'Hide balances'}</button>
             <button className={cn(linkCls({ isActive: false }), 'w-full')} onClick={() => setTheme(isDark ? 'light' : 'dark')}>{isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}{isDark ? 'Light theme' : 'Dark theme'}</button>
-            <NavLink to="/settings/profile" className={linkCls} onClick={() => setMore(false)}><Settings className="h-4 w-4" />Settings</NavLink>
+            <NavLink to="/settings/preferences" className={linkCls} onClick={() => setMore(false)}><Settings className="h-4 w-4" />Settings</NavLink>
             {(me?.role === 'admin' || me?.role === 'super_admin') && <NavLink to="/admin" className={linkCls} onClick={() => setMore(false)}><Shield className="h-4 w-4" />Admin</NavLink>}
             <button className={cn(linkCls({ isActive: false }), 'w-full')} onClick={signOut}><LogOut className="h-4 w-4" />Log out</button>
           </div>

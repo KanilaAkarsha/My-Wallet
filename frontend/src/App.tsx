@@ -15,7 +15,7 @@ const Onboarding = lazy(() => import('./pages/Onboarding'));
 import { AccountDetail, AccountsPage } from './pages/Accounts';
 import { BudgetDetail, BudgetsPage, DebtDetail, DebtsPage, GoalDetail, GoalsPage } from './pages/Planning';
 import { BillsPage, RecurringPage, SubscriptionsPage } from './pages/Schedules';
-import { SettingsPage } from './pages/Settings';
+import { ProfilePage, SettingsPage } from './pages/Settings';
 import { NewTransactionPage, TransactionDetail, TransactionsPage } from './pages/Transactions';
 import { TransfersPage } from './pages/Transfers';
 import { VaultPage } from './pages/Vault';
@@ -83,8 +83,8 @@ export default function App() {
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/insights" element={<InsightsPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
-              <Route path="/profile" element={<SettingsPage />} />
-              <Route path="/settings" element={<Navigate to="/settings/profile" replace />} />
+              <Route path="/profile" element={<ProfilePage />} />
+              <Route path="/settings" element={<Navigate to="/settings/preferences" replace />} />
               <Route path="/settings/:tab" element={<SettingsPage />} />
             </Route>
           </Route>

@@ -38,7 +38,7 @@ export default function PlannerPage() {
   return (
     <div className="space-y-4">
       <PageHeader title="Planner" sub="Allowance, semester and salary planning from your own transactions. Guidelines, not financial advice." />
-      {!d.modes.student && !d.modes.youngProfessional && <p className="rounded-md bg-muted p-3 text-sm">Turn on Student or Young professional mode in <Link className="text-brand underline" to="/settings/profile">Settings</Link> — everything below works either way.</p>}
+      {!d.modes.student && !d.modes.youngProfessional && <p className="rounded-md bg-muted p-3 text-sm">Turn on Student or Young professional mode in <Link className="text-brand underline" to="/profile">your profile</Link> — everything below works either way.</p>}
       <div className="grid gap-3 md:grid-cols-2">
         {d.weekly && <Pace title="Weekly spending limit" p={d.weekly} c={c} />}
         {d.allowance && <Pace title="Monthly allowance" p={d.allowance} c={c} />}
