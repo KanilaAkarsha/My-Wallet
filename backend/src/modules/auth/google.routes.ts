@@ -1,4 +1,4 @@
-import { Router, type Request } from 'express';
+import { Router, type Request, type RequestHandler } from 'express';
 import { env } from '../../config/env.js';
 import { Session } from '../../database/models/index.js';
 import { SESSION_COOKIE, authed, requireAuth } from '../../middleware/auth.js';
@@ -10,7 +10,13 @@ import { GoogleLoginError, exchangeCode, googleConfigured, googleRedirectUri, lo
 import type { ReqMeta } from './auth.service.js';
 
 const meta = (req: Request): ReqMeta => ({ userAgent: req.header('user-agent'), ip: req.ip, requestId: String(req.id) });
-const oauthCookie = () => ({ httpOnly: true, secure: env().isProd, sameSite: 'lax' as const, path: '/api/v1/auth/google', maxAge: OAUTH_TTL_MS });
+const oauthCookie = () => ({
+  httpOnly: true,
+  secure: env().isProd,
+  sameSite: 'lax' as const,
+  path: new URL(googleRedirectUri()).pathname.replace(/\/[^/]*$/, ''),
+  maxAge: OAUTH_TTL_MS,
+});
 const fail = (reason: string) => `${env().APP_ORIGIN}/login?error=google_${reason}`;
 
 export const googleRouter = Router();
@@ -29,7 +35,7 @@ googleRouter.get('/google', authLimiter(), (req, res, next) => {
   }
 });
 
-googleRouter.get('/google/callback', authLimiter(), async (req, res) => {
+export const googleCallbackHandler: RequestHandler = async (req, res) => {
   const clear = () => res.clearCookie(OAUTH_COOKIE, { ...oauthCookie(), maxAge: undefined });
   try {
     if (!googleConfigured()) return void res.redirect(fail('not_configured'));
@@ -47,7 +53,8 @@ googleRouter.get('/google/callback', authLimiter(), async (req, res) => {
     clear();
     res.redirect(fail(e instanceof GoogleLoginError ? e.reason : 'failed'));
   }
-});
+};
+googleRouter.get('/google/callback', authLimiter(), googleCallbackHandler);
 
 /**
  * One-time CSRF token hand-off after an OAuth redirect (password login returns it in the JSON body instead).

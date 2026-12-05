@@ -22,6 +22,11 @@ describe('every documented route is mounted and protected', () => {
       expect((await request(app).post(`/api/v1${p}`).send({})).status, p).toBe(400);
     }
   });
+  it('accepts the legacy Google OAuth callback path', async () => {
+    const r = await request(app).get('/api/auth/google/callback');
+    expect(r.status).toBe(302);
+    expect(r.headers.location).toContain('/login?error=google_not_configured');
+  });
   it('billing webhook refuses unsigned calls (501 when no provider, never 200)', async () => {
     const r = await request(app).post('/api/v1/billing/webhook').set('Content-Type', 'application/json').send('{}');
     expect([400, 501]).toContain(r.status);

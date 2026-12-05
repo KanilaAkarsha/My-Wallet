@@ -4,12 +4,12 @@ import { pinoHttp } from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
-import { globalLimiter, rejectInjection, requestId, requestTimeout, securityHeaders, strictCors } from './middleware/security.js';
+import { authLimiter, globalLimiter, rejectInjection, requestId, requestTimeout, securityHeaders, strictCors } from './middleware/security.js';
 import { accountsRouter } from './modules/accounts/accounts.routes.js';
 import { adminRouter } from './modules/admin/admin.routes.js';
 import { attachmentsRouter } from './modules/attachments/attachments.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
-import { googleRouter } from './modules/auth/google.routes.js';
+import { googleCallbackHandler, googleRouter } from './modules/auth/google.routes.js';
 import { passkeysRouter } from './modules/auth/passkeys.routes.js';
 import { twoFactorRouter } from './modules/auth/twofactor.routes.js';
 import { billingRouter, billingWebhookRouter } from './modules/billing/billing.routes.js';
@@ -87,6 +87,8 @@ export function createApp(): Express {
   }
 
   const v1 = '/api/v1';
+  // Keep the older callback URL working for OAuth clients configured before the /v1 prefix was introduced.
+  app.get('/api/auth/google/callback', authLimiter(), googleCallbackHandler);
   app.use(`${v1}/auth/2fa`, twoFactorRouter);
   app.use(`${v1}/auth`, googleRouter);
   app.use(`${v1}/auth/passkeys`, passkeysRouter);
