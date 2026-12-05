@@ -6,6 +6,7 @@ import { verifyTotp } from './totp.js';
 import { randomToken, sha256Hex } from '../../utils/crypto.js';
 import { getMailer, type Mailer } from './mailer.js';
 import { dummyHash, hashPassword, needsRehash, verifyPassword } from './password.js';
+import { deviceLabel } from './device.js';
 
 const MAX_FAILED = 5;
 const LOCK_MS = 15 * 60_000;
@@ -43,6 +44,7 @@ export async function createSession(userId: unknown, meta: ReqMeta, rotatedFrom?
     userId,
     tokenHash: sha256Hex(sid),
     csrfHash: sha256Hex(csrf),
+    deviceName: deviceLabel(meta.userAgent),
     ...(!vaultEnabled ? { userAgent: meta.userAgent?.slice(0, 300), ipPrefix: ipPrefix(meta.ip) } : {}),
     expiresAt: idle < absoluteExpiresAt ? idle : absoluteExpiresAt,
     absoluteExpiresAt,
@@ -228,12 +230,12 @@ export const verifyAccountPassword = (hash: string, password: string) => verifyP
 export async function listSessions(userId: string, currentSessionId: string) {
   const now = new Date();
   const rows = await Session.find({ userId, revokedAt: null, expiresAt: { $gt: now } })
-    .select('createdAt lastSeenAt')
+    .select('deviceName userAgent createdAt lastSeenAt')
     .sort({ lastSeenAt: -1 })
     .lean();
   return rows.map((s) => ({
     id: String(s._id),
-    device: String(s._id) === currentSessionId ? 'This device' : 'Other device',
+    deviceName: s.deviceName ?? deviceLabel(s.userAgent),
     createdAt: s.createdAt,
     lastSeenAt: s.lastSeenAt,
     current: String(s._id) === currentSessionId,

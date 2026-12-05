@@ -28,6 +28,7 @@ export interface ISession {
   userId: Types.ObjectId;
   tokenHash: string;
   csrfHash: string;
+  deviceName?: string;
   userAgent?: string;
   ipPrefix?: string;
   expiresAt: Date;
@@ -119,6 +120,7 @@ const sessionSchema = new Schema<ISession>(
     /** SHA-256 of the opaque session id held in the HTTP-only cookie. The raw id is never stored. */
     tokenHash: { type: String, required: true, unique: true },
     csrfHash: { type: String, required: true },
+    deviceName: { type: String, maxlength: 100 },
     userAgent: { type: String, maxlength: 300 },
     ipPrefix: { type: String, maxlength: 64 }, // truncated, not the full IP
     expiresAt: { type: Date, required: true },

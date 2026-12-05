@@ -139,7 +139,7 @@ describe.skipIf(!URI)('auth + isolation (MongoDB)', () => {
     const b = await signUp('sb@example.com');
     const bSessions = await b.agent.get('/api/v1/auth/sessions').expect(200);
     const bSessionId = bSessions.body.sessions[0].id as string;
-    expect(bSessions.body.sessions[0]).toMatchObject({ device: 'This device' });
+    expect(bSessions.body.sessions[0]).toMatchObject({ deviceName: 'Unknown device' });
     expect(bSessions.body.sessions[0]).not.toHaveProperty('userAgent');
     expect(bSessions.body.sessions[0]).not.toHaveProperty('ipPrefix');
     await a.agent.delete(`/api/v1/auth/sessions/${bSessionId}`).set('X-CSRF-Token', a.csrf).expect(404);

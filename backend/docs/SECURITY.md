@@ -38,7 +38,7 @@ Status legend: ✅ implemented + unit-tested · 🟡 implemented, needs MongoDB 
 - Dependency audit and a formal security review are Phase 8.
 
 ## Additions since Phase 1
-- Active-session UI/API expose a coarse current/other device label and last-active time only; IP and user-agent values are not returned.
+- Active-session UI/API expose a browser/OS device label, current-session indicator, and last-active time only; raw IP and user-agent values are not returned.
 - Attachments: raw-body upload, magic-byte sniffing (declared type is ignored), 5 MB cap, ownership-checked download, never served from a public path.
 - Billing webhook uses raw body + signature verification; plan state changes only via verified webhooks (never from the client).
 - CSV export neutralises spreadsheet formula injection. Admin endpoints expose account metadata only and write an audit log.

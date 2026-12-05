@@ -124,7 +124,7 @@ function SecurityTab() {
         <Button size="sm" variant="outline" onClick={() => void savePhone()}>Save phone number</Button>
       </Card>
       <Card><CardHeader title="Active sessions" action={<Button size="sm" variant="outline" onClick={() => revokeOthers.mutate({})}>Sign out others</Button>} />
-        <ul className="divide-y p-2 text-sm">{sessions.data?.sessions.map((s) => <li key={s.id} className="flex items-center justify-between px-2 py-2"><span>{s.device} · {dateTime(s.lastSeenAt ?? s.createdAt)}</span>{s.current ? <Badge tone="good">Current</Badge> : <Button size="sm" variant="ghost" onClick={() => revoke.mutate(s.id)}>Revoke</Button>}</li>)}</ul></Card>
+        <ul className="divide-y p-2 text-sm">{sessions.data?.sessions.map((s) => <li key={s.id} className="flex items-center justify-between gap-3 px-2 py-2"><span className="min-w-0"><span className="font-medium">{s.deviceName}</span><span className="text-xs text-muted-foreground"> · {dateTime(s.lastSeenAt ?? s.createdAt)}</span></span>{s.current ? <Badge tone="good">Current</Badge> : <Button size="sm" variant="ghost" onClick={() => revoke.mutate(s.id)}>Revoke</Button>}</li>)}</ul></Card>
     </div>
   );
 }

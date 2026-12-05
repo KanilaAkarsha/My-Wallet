@@ -36,7 +36,7 @@ Base path `/api/v1`. **Generated from `backend/src/openapi.ts`** (the live spec 
 | POST | `/auth/passkeys/register/verify` | session |  | Verify and save a passkey or security key |
 | DELETE | `/auth/passkeys/{id}` | session |  | Remove a registered passkey |
 
-Passkey sign-in requires the account password and then a registered passkey/security key. The browser and API must be on the configured secure origin (HTTPS, except localhost). Active-session listings expose only a current/other device label and last-active date/time, not IP address or browser user-agent.
+Passkey sign-in requires the account password and then a registered passkey/security key. The browser and API must be on the configured secure origin (HTTPS, except localhost). Active-session listings expose a browser/OS device label, current-session indicator, and last-active date/time; raw IP address and user-agent strings are not returned.
 
 ## Profile
 
