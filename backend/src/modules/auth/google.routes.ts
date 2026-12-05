@@ -71,3 +71,20 @@ googleRouter.get('/csrf', requireAuth, async (req, res, next) => {
     next(e);
   }
 });
+
+googleRouter.post('/csrf/refresh', authLimiter(), requireAuth, async (req, res, next) => {
+  try {
+    if (req.header('origin') !== env().APP_ORIGIN) throw forbidden('Request origin is not allowed');
+    const csrf = randomToken(32);
+    const now = new Date();
+    const r = await Session.updateOne(
+      { _id: authed(req).sessionId, userId: authed(req).userId, revokedAt: null, expiresAt: { $gt: now }, absoluteExpiresAt: { $gt: now } },
+      { $set: { csrfHash: sha256Hex(csrf), csrfPending: false } },
+    );
+    if (r.modifiedCount !== 1) throw forbidden('Session is no longer active');
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ csrfToken: csrf });
+  } catch (e) {
+    next(e);
+  }
+});

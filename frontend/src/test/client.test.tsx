@@ -25,6 +25,25 @@ describe('CSRF token rotation', () => {
     expect(requestHeaders[0]?.get('X-CSRF-Token')).toBe('old-csrf-token');
     expect(requestHeaders[1]?.get('X-CSRF-Token')).toBe('rotated-csrf-token');
   });
+  it('refreshes a stale token and retries the rejected write once', async () => {
+    const requestHeaders: Array<{ url: string; headers: Headers }> = [];
+    let writeAttempts = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const headers = new Headers(init?.headers);
+      requestHeaders.push({ url, headers });
+      if (url.endsWith('/auth/csrf/refresh')) return new Response(JSON.stringify({ csrfToken: 'fresh-csrf-token' }), { status: 200 });
+      if (url.endsWith('/billing/trial') && ++writeAttempts === 1) {
+        return new Response(JSON.stringify({ error: { code: 'FORBIDDEN', message: 'Invalid CSRF token' } }), { status: 403 });
+      }
+      return new Response(JSON.stringify({ planCode: 'plus' }), { status: 201 });
+    }) as typeof fetch;
+    setCsrf('stale-csrf-token');
+    await api('POST', '/billing/trial', { planCode: 'plus' });
+    expect(requestHeaders.filter(({ url }) => url.endsWith('/billing/trial'))).toHaveLength(2);
+    expect(requestHeaders.find(({ url }) => url.endsWith('/auth/csrf/refresh'))?.headers.has('X-CSRF-Token')).toBe(false);
+    expect(requestHeaders.filter(({ url }) => url.endsWith('/billing/trial')).map(({ headers }) => headers.get('X-CSRF-Token'))).toEqual(['stale-csrf-token', 'fresh-csrf-token']);
+  });
 });
 
 describe('fmtMoney', () => {

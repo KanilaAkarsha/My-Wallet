@@ -44,7 +44,8 @@ export const requireAuth: RequestHandler = async (req: Request, _res: Response, 
     }).lean();
     if (!session) throw unauthorized('Session expired or revoked');
 
-    if (!SAFE.has(req.method)) {
+    const csrfRefresh = req.method === 'POST' && req.originalUrl.split('?')[0] === '/api/v1/auth/csrf/refresh';
+    if (!SAFE.has(req.method) && !csrfRefresh) {
       const csrf = req.header('x-csrf-token');
       if (!csrf || !safeEqualHex(sha256Hex(csrf), session.csrfHash)) throw forbidden('Invalid CSRF token');
     }

@@ -104,6 +104,15 @@ describe.skipIf(!URI)('auth + isolation (MongoDB)', () => {
     await agent.post('/api/v1/auth/logout').set('X-CSRF-Token', changed.body.csrfToken).expect(204);
   });
 
+  it('refreshes a stale CSRF token only for the configured frontend origin', async () => {
+    const { agent, csrf } = await signUp('csrf-refresh@example.com');
+    await agent.post('/api/v1/auth/csrf/refresh').set('Origin', 'https://attacker.example').expect(403);
+    const refreshed = await agent.post('/api/v1/auth/csrf/refresh').set('Origin', 'http://localhost:5173').expect(200);
+    expect(refreshed.body.csrfToken).toBeTruthy();
+    expect(refreshed.body.csrfToken).not.toBe(csrf);
+    await agent.post('/api/v1/auth/logout').set('X-CSRF-Token', refreshed.body.csrfToken).expect(204);
+  });
+
   it('vault initialization is optional and blocks legacy finance APIs after activation', async () => {
     const { Account, AuditLog, EncryptedVault, Profile, Session, User } = await import('../database/models/index.js');
     const { agent, csrf } = await signUp('vault@example.com');
