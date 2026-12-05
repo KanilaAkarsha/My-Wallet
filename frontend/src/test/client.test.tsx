@@ -184,6 +184,7 @@ describe('account creation', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add account' }));
     expect(await screen.findByRole('heading', { name: 'Add account' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox')).toHaveTextContent('Bank account');
     await user.type(screen.getByPlaceholderText('e.g. Commercial Bank'), 'Daily bank');
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));

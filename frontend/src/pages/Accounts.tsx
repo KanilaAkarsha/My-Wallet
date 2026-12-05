@@ -43,7 +43,7 @@ export function AccountsPage() {
         <h2 className="font-semibold">Add account</h2>
         <form onSubmit={f.handleSubmit((v) => create.mutate(v as any))} className="space-y-4" noValidate>
           <Field label="Name" error={f.formState.errors.name?.message}><Input {...f.register('name')} placeholder="e.g. Commercial Bank" /></Field>
-          <Field label="Type"><Select {...f.register('type')}>
+          <Field label="Type"><Select defaultValue="bank" {...f.register('type')}>
             <optgroup label="Everyday accounts">{ACCOUNT_TYPES.everyday.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
             <optgroup label="Investments">{ACCOUNT_TYPES.investments.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
             <optgroup label="Other">{ACCOUNT_TYPES.other.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
