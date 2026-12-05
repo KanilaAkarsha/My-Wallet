@@ -4,7 +4,7 @@ import { SESSION_COOKIE, authed, requireAuth } from '../../middleware/auth.js';
 import { authLimiter, sensitiveLimiter } from '../../middleware/security.js';
 import { validate } from '../../middleware/validate.js';
 import { User } from '../../database/models/index.js';
-import { notFound } from '../../shared/errors.js';
+import { AppError, notFound } from '../../shared/errors.js';
 import * as svc from './auth.service.js';
 import {
   changePasswordBody,
@@ -76,6 +76,9 @@ authRouter.post('/logout', requireAuth, async (req, res, next) => {
 
 authRouter.post('/forgot-password', sensitiveLimiter(), validate({ body: forgotPasswordBody }), async (req, res, next) => {
   try {
+    if (env().isProd && !env().SMTP_URL) {
+      throw new AppError(503, 'EMAIL_NOT_CONFIGURED', 'Password reset is temporarily unavailable because email delivery is not configured.');
+    }
     await svc.forgotPassword(req.body.email, meta(req));
     res.status(202).json({ message: 'If an account exists for this email, a reset link has been sent.' });
   } catch (e) {

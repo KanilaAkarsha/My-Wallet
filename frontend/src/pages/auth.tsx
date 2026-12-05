@@ -127,13 +127,23 @@ export function RegisterPage() {
 
 export function ForgotPage() {
   const [sent, setSent] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
   const f = useForm<{ email: string }>({ resolver: zodResolver(z.object({ email: z.string().email('Enter a valid email') })) });
-  const submit = f.handleSubmit(async (v) => { try { await post('/auth/forgot-password', v); } finally { setSent(true); } });
+  const submit = f.handleSubmit(async (v) => {
+    setErr(null);
+    try {
+      await post('/auth/forgot-password', v);
+      setSent(true);
+    } catch (e) {
+      setErr(e);
+    }
+  });
   return (
     <Shell title="Reset password" sub={sent ? 'If an account exists for that email, a reset link is on its way.' : 'We’ll email you a reset link.'}>
       {sent ? <Link className="text-sm text-brand" to="/login">Back to sign in</Link> : (
         <form onSubmit={submit} className="space-y-4" noValidate>
           <Field label="Email" error={f.formState.errors.email?.message}><Input type="email" {...f.register('email')} /></Field>
+          {err ? <ErrorBox error={err} /> : null}
           <Button type="submit" className="w-full" loading={f.formState.isSubmitting}>Send reset link</Button>
         </form>
       )}

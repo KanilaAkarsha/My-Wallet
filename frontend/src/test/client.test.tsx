@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Money, Progress } from '@/components/ui/primitives';
 import { fmtMoney, chartNum } from '@/lib/utils';
-import { LoginPage, RegisterPage } from '@/pages/auth';
+import { ForgotPage, LoginPage, RegisterPage } from '@/pages/auth';
 import { useUI } from '@/store/ui';
 
 describe('fmtMoney', () => {
@@ -42,6 +42,21 @@ describe('Progress', () => {
 });
 
 describe('auth forms validate before calling the API', () => {
+  it('shows forgot-password delivery errors instead of claiming success', async () => {
+    globalThis.fetch = (async () => new Response(JSON.stringify({ error: { code: 'EMAIL_NOT_CONFIGURED', message: 'Email delivery is not configured.' } }), { status: 503 })) as typeof fetch;
+    render(<MemoryRouter><ForgotPage /></MemoryRouter>);
+    await userEvent.type(screen.getByLabelText('Email'), 'a@b.co');
+    await userEvent.click(screen.getByRole('button', { name: /send reset link/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Email delivery is not configured.');
+    expect(screen.queryByText(/reset link is on its way/i)).not.toBeInTheDocument();
+  });
+  it('shows the generic confirmation after the reset request succeeds', async () => {
+    globalThis.fetch = (async () => new Response('{}', { status: 202 })) as typeof fetch;
+    render(<MemoryRouter><ForgotPage /></MemoryRouter>);
+    await userEvent.type(screen.getByLabelText('Email'), 'a@b.co');
+    await userEvent.click(screen.getByRole('button', { name: /send reset link/i }));
+    expect(await screen.findByText(/if an account exists for that email/i)).toBeInTheDocument();
+  });
   it('login shows field errors', async () => {
     render(<MemoryRouter><LoginPage /></MemoryRouter>);
     await userEvent.click(screen.getByRole('button', { name: /sign in/i }));
