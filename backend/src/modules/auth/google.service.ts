@@ -1,6 +1,6 @@
 import { env } from '../../config/env.js';
-import { Profile, Session, User } from '../../database/models/index.js';
-import { randomToken } from '../../utils/crypto.js';
+import { EncryptedVault, Profile, Session, User } from '../../database/models/index.js';
+import { randomToken, sha256Hex } from '../../utils/crypto.js';
 import { audit, createSession, type ReqMeta } from './auth.service.js';
 import { GOOGLE_TOKEN_URL, decodeJwtPayload, validateIdToken } from './google.js';
 import { hashPassword } from './password.js';
@@ -37,13 +37,15 @@ export async function exchangeCode(code: string, verifier: string, nonce: string
  * - Accounts with 2FA enabled must sign in with password + authenticator code (Google sign-in is refused).
  */
 export async function loginWithGoogle(claims: { sub: string; email: string; name?: string }, meta: ReqMeta) {
-  let user: any = await User.findOne({ googleSub: claims.sub }).select('_id status twoFactor.enabled');
+  const protectedSub = `sha256:${sha256Hex(claims.sub)}`;
+  let user: any = await User.findOne({ googleSub: { $in: [claims.sub, protectedSub] } }).select('_id status twoFactor.enabled');
   if (!user) {
     user = await User.findOne({ email: claims.email }).select('_id status emailVerifiedAt twoFactor.enabled');
     if (user) {
       if (user.status !== 'active') throw new GoogleLoginError('suspended');
       if (user.twoFactor?.enabled) throw new GoogleLoginError('two_factor');
-      const set: Record<string, unknown> = { googleSub: claims.sub };
+      const vaultEnabled = await EncryptedVault.exists({ userId: user._id });
+      const set: Record<string, unknown> = { googleSub: vaultEnabled ? protectedSub : claims.sub };
       if (!user.emailVerifiedAt) {
         set.emailVerifiedAt = new Date();
         set.passwordHash = await hashPassword(randomToken(32));

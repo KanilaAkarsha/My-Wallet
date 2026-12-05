@@ -18,7 +18,7 @@ describe('every documented route is mounted and protected', () => {
     });
   }
   it('public auth routes exist (validation error, not 404)', async () => {
-    for (const p of ['/auth/register', '/auth/login', '/auth/forgot-password', '/auth/reset-password', '/auth/verify-email']) {
+    for (const p of ['/auth/register', '/auth/login', '/auth/forgot-password', '/auth/reset-password', '/auth/verify-email', '/auth/passkeys/login/options', '/auth/passkeys/login/verify']) {
       expect((await request(app).post(`/api/v1${p}`).send({})).status, p).toBe(400);
     }
   });

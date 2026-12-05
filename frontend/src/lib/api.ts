@@ -30,6 +30,9 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
     if (res.status === 401 && !path.startsWith('/auth/login')) onUnauthorized();
     throw new ApiError(res.status, e.code ?? 'ERROR', e.message ?? `Request failed (${res.status})`, e.details);
   }
+  if (data && typeof data === 'object' && typeof (data as { csrfToken?: unknown }).csrfToken === 'string') {
+    setCsrf((data as { csrfToken: string }).csrfToken);
+  }
   return data as T;
 }
 const safeJson = (t: string) => { try { return JSON.parse(t); } catch { return null; } };

@@ -5,6 +5,8 @@ import { baseOptions, currencyField, ref, userRef } from './common.js';
 export interface IUser {
   _id: Types.ObjectId;
   email: string;
+  publicName?: string;
+  phone?: string;
   passwordHash: string;
   googleSub?: string;
   role: 'user' | 'admin' | 'superadmin';
@@ -40,6 +42,8 @@ export interface ISession {
 const userSchema = new Schema<IUser>(
   {
     email: { type: String, required: true, lowercase: true, trim: true, maxlength: 254, unique: true },
+    publicName: { type: String, trim: true, maxlength: 80 },
+    phone: { type: String, trim: true, maxlength: 32 },
     passwordHash: { type: String, required: true, select: false },
     /** Google account id (OIDC `sub`). Present only when the user signed in with Google. */
     googleSub: { type: String, unique: true, sparse: true, select: false },
@@ -71,6 +75,7 @@ const profileSchema = new Schema<any>(
   {
     userId: { ...userRef(), unique: true },
     displayName: { type: String, trim: true, maxlength: 80 },
+    phone: { type: String, trim: true, maxlength: 32 },
     country: { type: String, uppercase: true, minlength: 2, maxlength: 2, default: 'LK' },
     currency: { ...currencyField(), required: false, default: 'LKR' },
     timezone: { type: String, default: 'Asia/Colombo' },

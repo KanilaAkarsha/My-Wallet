@@ -1,5 +1,6 @@
 import { Redis } from 'ioredis';
 import { env } from '../config/env.js';
+import { EncryptedVault } from '../database/models/index.js';
 import { logger } from './logger.js';
 
 /**
@@ -53,6 +54,17 @@ export async function bumpVersion(userId: string): Promise<void> {
   }
 }
 
+export async function clearUserCache(userId: string): Promise<void> {
+  const r = redis();
+  if (!r) return;
+  let cursor = '0';
+  do {
+    const [next, keys] = await r.scan(cursor, 'MATCH', `mw:u:${userId}:*`, 'COUNT', 100);
+    if (keys.length) await r.del(...keys);
+    cursor = next;
+  } while (cursor !== '0');
+}
+
 export async function cached<T>(userId: string, name: string, ttlSeconds: number, compute: () => Promise<T>): Promise<T> {
   const r = redis();
   if (!r) return compute();
@@ -62,7 +74,9 @@ export async function cached<T>(userId: string, name: string, ttlSeconds: number
     const hit = await r.get(key);
     if (hit) return JSON.parse(hit) as T;
     const value = await compute();
+    if (await EncryptedVault.exists({ userId })) return value;
     await r.set(key, JSON.stringify(value), 'EX', ttlSeconds);
+    if (await EncryptedVault.exists({ userId })) await r.del(key);
     return value;
   } catch {
     return compute();

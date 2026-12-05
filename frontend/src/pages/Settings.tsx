@@ -1,11 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { startRegistration } from '@simplewebauthn/browser';
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { NavLink, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { useGet, useSend } from '@/components/ui/hooks';
 import { Badge, Button, Card, CardHeader, ErrorBox, Field, Input, PageHeader, Progress, Select, Skeleton, Toggle } from '@/components/ui/primitives';
-import { apiUrl, post } from '@/lib/api';
+import { api, apiUrl, post } from '@/lib/api';
 import { cn, fmtDate } from '@/lib/utils';
 import { useAuth } from '@/store/auth';
 import { useUI } from '@/store/ui';
@@ -16,11 +18,13 @@ const TABS = [['profile', 'Profile'], ['preferences', 'Preferences'], ['security
 
 export function SettingsPage() {
   const { tab = 'profile' } = useParams();
+  const { me } = useAuth();
   if (!TABS.some(([t]) => t === tab) && tab !== 'subscription') return <Navigate to="/settings/profile" replace />;
+  if (me?.vaultEnabled && tab !== 'security') return <Navigate to="/vault" replace />;
   return (
     <div>
       <PageHeader title={tab === 'profile' ? 'Profile' : 'Settings'} />
-      <div className="mb-4 flex gap-1 overflow-x-auto" role="tablist">{TABS.map(([t, l]) => <NavLink key={t} to={`/settings/${t}`} role="tab" className={({ isActive }) => cn('whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium', isActive ? 'bg-brand-soft text-brand' : 'text-muted-foreground hover:bg-muted')}>{l}</NavLink>)}</div>
+      {me?.vaultEnabled ? null : <div className="mb-4 flex gap-1 overflow-x-auto" role="tablist">{TABS.map(([t, l]) => <NavLink key={t} to={`/settings/${t}`} role="tab" className={({ isActive }) => cn('whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium', isActive ? 'bg-brand-soft text-brand' : 'text-muted-foreground hover:bg-muted')}>{l}</NavLink>)}</div>}
       {tab === 'profile' && <ProfileTab />}{tab === 'preferences' && <PreferencesTab />}{tab === 'security' && <SecurityTab />}{(tab === 'billing' || tab === 'subscription') && <BillingTab />}{tab === 'data' && <DataTab />}
     </div>
   );
@@ -63,17 +67,35 @@ function PreferencesTab() {
 
 function SecurityTab() {
   const { me, load } = useAuth();
+  const queryClient = useQueryClient();
   const sessions = useGet<{ sessions: any[] }>(['sessions'], '/auth/sessions');
+  const passkeys = useGet<{ passkeys: { id: string; name: string; createdAt: string }[] }>(['passkeys'], '/auth/passkeys');
   const pw = useForm<{ currentPassword: string; newPassword: string }>({ resolver: zodResolver(z.object({ currentPassword: z.string().min(1, 'Required'), newPassword: passwordRule })) });
   const change = useSend('POST', '/auth/change-password', { onSuccess: () => pw.reset() });
   const revoke = useSend<any, string>('DELETE', (id) => `/auth/sessions/${id}`);
   const revokeOthers = useSend('POST', '/auth/sessions/revoke-others');
+  const removePasskey = useSend('DELETE', (id: string) => `/auth/passkeys/${id}`);
   const [setup, setSetup] = useState<{ secret: string; otpauthUrl: string } | null>(null);
   const [code, setCode] = useState('');
   const [codes, setCodes] = useState<string[] | null>(null);
   const [disablePw, setDisablePw] = useState('');
+  const [phone, setPhone] = useState(me?.phone ?? '');
   const [err, setErr] = useState<unknown>(null);
   const run = async (fn: () => Promise<void>) => { setErr(null); try { await fn(); await load(); } catch (e) { setErr(e); } };
+  useEffect(() => { setPhone(me?.phone ?? ''); }, [me?.phone]);
+  const dateTime = (value: string) => new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Colombo' }).format(new Date(value));
+  const addPasskey = () => run(async () => {
+    if (!window.PublicKeyCredential) throw new Error('Passkeys are not supported by this browser.');
+    const name = window.prompt('Name this passkey or security key', 'My passkey')?.trim();
+    if (!name) return;
+    const result = await post<{ challengeId: string; options: Parameters<typeof startRegistration>[0]['optionsJSON'] }>('/auth/passkeys/register/options');
+    const response = await startRegistration({ optionsJSON: result.options });
+    await post('/auth/passkeys/register/verify', { challengeId: result.challengeId, name, response });
+    await queryClient.invalidateQueries({ queryKey: ['passkeys'] });
+  });
+  const savePhone = () => run(async () => {
+    await api('PATCH', '/vault/identity', { phone: phone.trim() || null });
+  });
   return (
     <div className="max-w-2xl space-y-4">
       <Card className="p-5"><h2 className="mb-3 text-sm font-semibold">Change password</h2>
@@ -82,15 +104,27 @@ function SecurityTab() {
           <Field label="New password" hint="12+ characters" error={pw.formState.errors.newPassword?.message}><Input type="password" autoComplete="new-password" {...pw.register('newPassword')} /></Field>
           {change.error && <ErrorBox error={change.error} />}{change.isSuccess && <p className="text-sm text-brand">Password updated.</p>}
           <Button type="submit" loading={change.isPending}>Update password</Button></form></Card>
-      <Card className="space-y-3 p-5"><div className="flex items-center justify-between"><h2 className="text-sm font-semibold">Two-factor authentication</h2><Badge tone={me?.twoFactorEnabled ? 'good' : 'neutral'}>{me?.twoFactorEnabled ? 'On' : 'Off'}</Badge></div>
-        {!me?.twoFactorEnabled && !setup && <Button variant="outline" onClick={() => void run(async () => setSetup(await post('/auth/2fa/setup')))}>Set up authenticator app</Button>}
+      <Card className="space-y-3 p-5"><div className="flex items-center justify-between"><h2 className="text-sm font-semibold">Authenticator</h2><Badge tone={me?.twoFactorEnabled ? 'good' : 'neutral'}>{me?.twoFactorEnabled ? 'On' : 'Off'}</Badge></div>
+        {!me?.twoFactorEnabled && !setup && <Button variant="outline" onClick={() => void run(async () => setSetup(await post('/auth/2fa/setup')))}>Add authenticator app</Button>}
         {setup && !codes && <div className="space-y-2 text-sm"><p>Add this key to your authenticator app, then enter the 6-digit code.</p><code className="block break-all rounded bg-muted p-2">{setup.secret}</code>
+          <a className="text-brand underline" href={setup.otpauthUrl}>Open authenticator app</a>
           <div className="flex gap-2"><Input inputMode="numeric" maxLength={6} placeholder="123456" value={code} onChange={(e) => setCode(e.target.value)} aria-label="Authenticator code" /><Button onClick={() => void run(async () => { const r = await post<{ recoveryCodes: string[] }>('/auth/2fa/enable', { code }); setCodes(r.recoveryCodes); setSetup(null); setCode(''); })}>Enable</Button></div></div>}
         {codes && <div className="space-y-2 text-sm"><p className="font-medium">Save these recovery codes now — they won’t be shown again.</p><ul className="grid grid-cols-2 gap-1 rounded bg-muted p-3 font-mono">{codes.map((c) => <li key={c}>{c}</li>)}</ul><Button variant="outline" onClick={() => setCodes(null)}>I’ve saved them</Button></div>}
         {me?.twoFactorEnabled && !codes && <div className="flex flex-wrap gap-2"><Input type="password" placeholder="Password" value={disablePw} onChange={(e) => setDisablePw(e.target.value)} className="max-w-48" aria-label="Password" /><Input inputMode="numeric" maxLength={6} placeholder="Code" value={code} onChange={(e) => setCode(e.target.value)} className="max-w-32" aria-label="Code" /><Button variant="danger" onClick={() => void run(async () => { await post('/auth/2fa/disable', { password: disablePw, code }); setDisablePw(''); setCode(''); })}>Disable</Button></div>}
         {err ? <ErrorBox error={err} /> : null}</Card>
+      <Card className="space-y-3 p-5">
+        <h2 className="text-sm font-semibold">Passkeys and security keys</h2>
+        <p className="text-sm text-muted-foreground">Add a device passkey or a hardware security key. Sign-in requires your account password and one registered passkey.</p>
+        <Button variant="outline" onClick={() => void addPasskey()}>Add passkey or security key</Button>
+        {passkeys.data?.passkeys.length ? <ul className="divide-y">{passkeys.data.passkeys.map((key) => <li key={key.id} className="flex items-center justify-between py-2 text-sm"><span>{key.name} · Added {fmtDate(key.createdAt)}</span><Button size="sm" variant="ghost" onClick={() => { if (window.confirm(`Remove ${key.name}?`)) removePasskey.mutate(key.id); }}>Remove</Button></li>)}</ul> : <p className="text-sm text-muted-foreground">No passkeys or security keys registered.</p>}
+      </Card>
+      <Card className="space-y-3 p-5">
+        <h2 className="text-sm font-semibold">Phone number</h2>
+        <Field label="Phone number" hint="Optional"><Input type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+        <Button size="sm" variant="outline" onClick={() => void savePhone()}>Save phone number</Button>
+      </Card>
       <Card><CardHeader title="Active sessions" action={<Button size="sm" variant="outline" onClick={() => revokeOthers.mutate({})}>Sign out others</Button>} />
-        <ul className="divide-y p-2 text-sm">{sessions.data?.sessions.map((s) => <li key={s.id} className="flex items-center justify-between px-2 py-2"><span>{s.userAgent ?? 'Device'} <span className="text-xs text-muted-foreground">· {fmtDate(s.lastSeenAt ?? s.createdAt)}</span></span>{s.current ? <Badge tone="good">this device</Badge> : <Button size="sm" variant="ghost" onClick={() => revoke.mutate(s.id)}>Revoke</Button>}</li>)}</ul></Card>
+        <ul className="divide-y p-2 text-sm">{sessions.data?.sessions.map((s) => <li key={s.id} className="flex items-center justify-between px-2 py-2"><span>{s.device} · {dateTime(s.lastSeenAt ?? s.createdAt)}</span>{s.current ? <Badge tone="good">Current</Badge> : <Button size="sm" variant="ghost" onClick={() => revoke.mutate(s.id)}>Revoke</Button>}</li>)}</ul></Card>
     </div>
   );
 }

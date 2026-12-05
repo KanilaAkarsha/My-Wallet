@@ -1,7 +1,7 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { env } from '../config/env.js';
-import { Session, User } from '../database/models/index.js';
-import { forbidden, unauthorized } from '../shared/errors.js';
+import { EncryptedVault, Session, User } from '../database/models/index.js';
+import { AppError, forbidden, unauthorized } from '../shared/errors.js';
 import { safeEqualHex, sha256Hex } from '../utils/crypto.js';
 
 export const SESSION_COOKIE = 'mw_sid';
@@ -60,6 +60,31 @@ export const requireAuth: RequestHandler = async (req: Request, _res: Response, 
     }
 
     req.auth = { userId: String(session.userId), sessionId: String(session._id), role: user.role as AuthContext['role'] };
+    const vaultEnabled = !!(await EncryptedVault.exists({ userId: session.userId }));
+    const route = req.originalUrl.split('?')[0]!;
+    const alwaysAllowed = [
+      /^\/api\/v1\/auth\/me$/,
+      /^\/api\/v1\/auth\/csrf$/,
+      /^\/api\/v1\/auth\/logout$/,
+      /^\/api\/v1\/auth\/change-password$/,
+      /^\/api\/v1\/auth\/verify-password$/,
+      /^\/api\/v1\/auth\/(?:2fa|sessions|passkeys)(?:\/.*)?$/,
+      /^\/api\/v1\/vault(?:\/.*)?$/,
+      /^\/api\/v1\/profile\/delete-account$/,
+    ].some((pattern) => pattern.test(route));
+    const migrationRead = !vaultEnabled && (
+      (req.method === 'GET' && route === '/api/v1/profile/export') ||
+      (req.method === 'GET' && /^\/api\/v1\/attachments\/[0-9a-f]{24}$/i.test(route))
+    );
+    if (!alwaysAllowed && !migrationRead) {
+      return next(new AppError(
+        423,
+        vaultEnabled ? 'VAULT_MODE_ENABLED' : 'VAULT_MIGRATION_REQUIRED',
+        vaultEnabled
+          ? 'This account uses its end-to-end encrypted vault. Legacy server-side data features are disabled.'
+          : 'Encrypt and migrate your data in the private vault before using finance features.',
+      ));
+    }
     next();
   } catch (e) {
     next(e);

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { ACCOUNT_TYPES, Account, AuditLog, Attachment, Bill, Budget, Category, Debt, DebtPayment, FinancialInsight, IdempotencyRecord, Notification, Profile, RecurringOccurrence, RecurringTransaction, SavingsContribution, SavingsGoal, Session, Subscription, Transaction, User, BillingSubscription, Payment } from '../../database/models/index.js';
+import { ACCOUNT_TYPES, Account, AuditLog, Attachment, Bill, Budget, Category, Debt, DebtPayment, FinancialInsight, IdempotencyRecord, Notification, Profile, RecurringOccurrence, RecurringTransaction, SavingsContribution, SavingsGoal, Session, Subscription, Transaction, User, BillingSubscription, Payment, EncryptedVault, PasskeyCredential, PasskeyChallenge } from '../../database/models/index.js';
 import { authed, requireAuth, SESSION_COOKIE } from '../../middleware/auth.js';
 import { idempotent } from '../../middleware/idempotency.js';
 import { authLimiter } from '../../middleware/security.js';
@@ -14,7 +14,7 @@ import { effectivePlan } from '../billing/limits.js';
 import { env } from '../../config/env.js';
 
 const dto = (p: any) => ({
-  displayName: p.displayName ?? null, country: p.country, currency: p.currency, timezone: p.timezone, incomeRange: p.incomeRange ?? null, occupation: p.occupation ?? null,
+  displayName: p.displayName ?? null, phone: p.phone ?? null, country: p.country, currency: p.currency, timezone: p.timezone, incomeRange: p.incomeRange ?? null, occupation: p.occupation ?? null,
   modes: { student: !!p.modes?.student, youngProfessional: !!p.modes?.youngProfessional }, goals: p.goals ?? [], theme: p.theme, hideBalances: !!p.hideBalances,
   notificationPrefs: { inApp: p.notificationPrefs?.inApp !== false, email: !!p.notificationPrefs?.email, maskAmounts: p.notificationPrefs?.maskAmounts !== false },
   privacy: { aiExplanationsConsent: !!p.privacy?.aiExplanationsConsent, analyticsConsent: !!p.privacy?.analyticsConsent },
@@ -23,7 +23,7 @@ const dto = (p: any) => ({
 
 const validTz = (tz: string) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } };
 const patch = z.object({
-  displayName: z.string().trim().min(1).max(80), country: z.string().length(2).toUpperCase(), currency: currencyCode, timezone: z.string().max(60).refine(validTz, 'Unknown timezone'),
+  displayName: z.string().trim().min(1).max(80), phone: z.string().trim().max(32).nullable(), country: z.string().length(2).toUpperCase(), currency: currencyCode, timezone: z.string().max(60).refine(validTz, 'Unknown timezone'),
   incomeRange: z.enum(['<50k', '50k-100k', '100k-250k', '250k-500k', '500k+']).nullable(), occupation: z.enum(['student', 'employed', 'freelancer', 'other']).nullable(),
   modes: z.object({ student: z.boolean(), youngProfessional: z.boolean() }).partial(), goals: z.array(z.string().trim().max(60)).max(12), theme: z.enum(['light', 'dark', 'system']), hideBalances: z.boolean(),
   notificationPrefs: z.object({ inApp: z.boolean(), email: z.boolean(), maskAmounts: z.boolean() }).partial(),
@@ -88,11 +88,12 @@ profileRouter.post('/onboarding', idempotent(), validate({ body: onboarding }), 
 /** Full personal data export (JSON). Strictly this user's records; secrets and hashes are excluded. */
 profileRouter.get('/export', authLimiter(), h(async (req, res) => {
   const { userId } = authed(req);
+  if (await EncryptedVault.exists({ userId })) throw unauthorized('Vault-enabled accounts cannot export plaintext server data');
   const get = (m: any, f: Record<string, unknown> = { userId }) => m.find(f).lean();
-  const [user, profile, accounts, transactions, categories, budgets, goals, contributions, debts, debtPayments, bills, recurring, subscriptions, notifications, insights, billing, payments] = await Promise.all([
-    User.findById(userId).select('email role createdAt emailVerifiedAt').lean(), Profile.findOne({ userId }).lean(), get(Account), get(Transaction), get(Category), get(Budget), get(SavingsGoal), get(SavingsContribution), get(Debt), get(DebtPayment), get(Bill), get(RecurringTransaction), get(Subscription), get(Notification), get(FinancialInsight), BillingSubscription.findOne({ userId }).select('-providerCustomerId -providerSubscriptionId').lean(), get(Payment),
+  const [user, profile, accounts, transactions, categories, budgets, goals, contributions, debts, debtPayments, bills, recurring, subscriptions, notifications, insights, billing, payments, attachments] = await Promise.all([
+    User.findById(userId).select('email publicName phone role createdAt emailVerifiedAt').lean(), Profile.findOne({ userId }).lean(), get(Account), get(Transaction), get(Category), get(Budget), get(SavingsGoal), get(SavingsContribution), get(Debt), get(DebtPayment), get(Bill), get(RecurringTransaction), get(Subscription), get(Notification), get(FinancialInsight), BillingSubscription.findOne({ userId }).select('-providerCustomerId -providerSubscriptionId').lean(), get(Payment), Attachment.find({ userId, deletedAt: null }).select('-storageKey').lean(),
   ]);
-  const body = jsonSafe({ exportedAt: new Date().toISOString(), format: 'mywallet-export/1', note: 'Money fields ending in "Minor" are integers in the currency’s minor unit (LKR: 1/100).', user, profile, accounts, transactions, categories: (categories as any[]).filter((c) => c.userId), budgets, savingsGoals: goals, savingsContributions: contributions, debts, debtPayments, bills, recurringTransactions: recurring, subscriptions, notifications, financialInsights: insights, billing, payments });
+  const body = jsonSafe({ exportedAt: new Date().toISOString(), format: 'mywallet-export/1', note: 'Money fields ending in "Minor" are integers in the currency’s minor unit (LKR: 1/100). Attachment bytes must be fetched separately before end-to-end encryption.', user, profile, accounts, transactions, categories: (categories as any[]).filter((c) => c.userId), budgets, savingsGoals: goals, savingsContributions: contributions, debts, debtPayments, bills, recurringTransactions: recurring, subscriptions, notifications, financialInsights: insights, billing, payments, attachments });
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="mywallet-export.json"');
   res.send(JSON.stringify(body, null, 2));
@@ -117,7 +118,7 @@ export const RETENTION_DAYS = 30;
 
 /** Hard purge of one user's data. Called by the retention job; also usable by support tooling. */
 export async function purgeUser(userId: string): Promise<void> {
-  const models = [Transaction, Account, Category, Budget, SavingsGoal, SavingsContribution, Debt, DebtPayment, Bill, RecurringTransaction, RecurringOccurrence, Subscription, Notification, FinancialInsight, Attachment, IdempotencyRecord, Session, Profile, BillingSubscription, Payment];
+  const models = [Transaction, Account, Category, Budget, SavingsGoal, SavingsContribution, Debt, DebtPayment, Bill, RecurringTransaction, RecurringOccurrence, Subscription, Notification, FinancialInsight, Attachment, IdempotencyRecord, Session, Profile, BillingSubscription, Payment, EncryptedVault, PasskeyCredential, PasskeyChallenge];
   for (const m of models) await m.deleteMany({ userId });
   await AuditLog.updateMany({ userId }, { $unset: { ipPrefix: 1, meta: 1 } }); // keep minimal security trail without personal data
   await User.deleteOne({ _id: userId, status: 'deleted' });

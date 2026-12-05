@@ -1,9 +1,10 @@
 import { Router, type CookieOptions, type Request, type Response } from 'express';
+import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { SESSION_COOKIE, authed, requireAuth } from '../../middleware/auth.js';
 import { authLimiter, sensitiveLimiter } from '../../middleware/security.js';
 import { validate } from '../../middleware/validate.js';
-import { User } from '../../database/models/index.js';
+import { EncryptedVault, User } from '../../database/models/index.js';
 import { AppError, notFound } from '../../shared/errors.js';
 import * as svc from './auth.service.js';
 import {
@@ -98,9 +99,20 @@ authRouter.post('/reset-password', authLimiter(), validate({ body: resetPassword
 
 authRouter.get('/me', requireAuth, async (req, res, next) => {
   try {
-    const user = await User.findById(authed(req).userId).select('email role emailVerifiedAt twoFactor.enabled createdAt').lean();
+    const user = await User.findById(authed(req).userId).select('email publicName phone role emailVerifiedAt twoFactor.enabled createdAt').lean();
     if (!user) throw notFound('User');
-    res.json({ id: String(user._id), email: user.email, role: user.role, emailVerified: !!user.emailVerifiedAt, twoFactorEnabled: !!user.twoFactor?.enabled });
+    const vaultEnabled = !!(await EncryptedVault.exists({ userId: user._id }));
+    res.json({ id: String(user._id), email: user.email, name: user.publicName ?? null, phone: user.phone ?? null, role: user.role, emailVerified: !!user.emailVerifiedAt, twoFactorEnabled: !!user.twoFactor?.enabled, vaultEnabled });
+  } catch (e) {
+    next(e);
+  }
+});
+
+authRouter.post('/verify-password', requireAuth, authLimiter(), validate({ body: z.object({ password: z.string().min(1).max(128) }).strict() }), async (req, res, next) => {
+  try {
+    const user = await User.findById(authed(req).userId).select('+passwordHash');
+    if (!user || !(await svc.verifyAccountPassword(user.passwordHash, req.body.password))) throw new AppError(401, 'INVALID_CREDENTIALS', 'Password is incorrect');
+    res.json({ verified: true });
   } catch (e) {
     next(e);
   }

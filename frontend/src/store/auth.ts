@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { get, post, setCsrf } from '@/lib/api';
 
-export interface Me { id: string; email: string; role: 'user' | 'admin' | 'super_admin'; emailVerified: boolean; twoFactorEnabled: boolean }
+export interface Me { id: string; email: string; name: string | null; phone: string | null; role: 'user' | 'admin' | 'super_admin'; emailVerified: boolean; twoFactorEnabled: boolean; vaultEnabled: boolean }
 interface Auth { me: Me | null; loading: boolean; load: () => Promise<void>; login: (b: { email: string; password: string; totp?: string; recoveryCode?: string }) => Promise<void>; logout: () => Promise<void>; clear: () => void }
 
 export const useAuth = create<Auth>((set) => ({

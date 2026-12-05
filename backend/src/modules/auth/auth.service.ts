@@ -1,5 +1,5 @@
 import { env } from '../../config/env.js';
-import { AuditLog, Profile, Session, User } from '../../database/models/index.js';
+import { AuditLog, EncryptedVault, PasskeyChallenge, PasskeyCredential, Profile, Session, User } from '../../database/models/index.js';
 import { AppError, badRequest, forbidden, unauthorized } from '../../shared/errors.js';
 import { decryptField, keyRingFromHex } from '../../utils/crypto.js';
 import { verifyTotp } from './totp.js';
@@ -21,20 +21,19 @@ export interface ReqMeta {
 const ipPrefix = (ip?: string) => (ip ? ip.replace(/(\d+\.\d+\.\d+)\.\d+$/, '$1.0').slice(0, 64) : undefined);
 
 export async function audit(action: string, userId: unknown, meta: ReqMeta, entityId?: unknown) {
-  await AuditLog.create({
-    userId,
-    action,
-    entity: 'auth',
-    entityId,
-    requestId: meta.requestId,
-    ipPrefix: ipPrefix(meta.ip),
-    actorRole: 'user',
-  }).catch(() => undefined); // auditing must not break auth flow; failures surface via monitoring
+  const entry = await AuditLog.create({
+    userId, action, entity: 'auth', entityId, requestId: meta.requestId,
+    ipPrefix: ipPrefix(meta.ip), actorRole: 'user',
+  }).catch(() => null);
+  if (!entry) return;
+  const vaultEnabled = await EncryptedVault.exists({ userId }).catch(() => true);
+  if (vaultEnabled) await AuditLog.deleteOne({ _id: entry._id }).catch(() => undefined);
 }
 
 /** Creates a fresh session (rotation = revoke old + create new). Returns RAW tokens, shown once. */
 export async function createSession(userId: unknown, meta: ReqMeta, rotatedFrom?: unknown) {
   const e = env();
+  const vaultEnabled = !!(await EncryptedVault.exists({ userId }));
   const sid = randomToken(32);
   const csrf = randomToken(32);
   const now = Date.now();
@@ -44,12 +43,14 @@ export async function createSession(userId: unknown, meta: ReqMeta, rotatedFrom?
     userId,
     tokenHash: sha256Hex(sid),
     csrfHash: sha256Hex(csrf),
-    userAgent: meta.userAgent?.slice(0, 300),
-    ipPrefix: ipPrefix(meta.ip),
+    ...(!vaultEnabled ? { userAgent: meta.userAgent?.slice(0, 300), ipPrefix: ipPrefix(meta.ip) } : {}),
     expiresAt: idle < absoluteExpiresAt ? idle : absoluteExpiresAt,
     absoluteExpiresAt,
     rotatedFrom,
   });
+  if (!vaultEnabled && await EncryptedVault.exists({ userId })) {
+    await Session.updateOne({ _id: doc._id }, { $unset: { userAgent: 1, ipPrefix: 1, rotatedFrom: 1 } });
+  }
   return { sid, csrf, sessionId: String(doc._id), expiresAt: doc.expiresAt };
 }
 
@@ -117,6 +118,11 @@ export async function login(input: { email: string; password: string; totp?: str
   }
   if (env().requireEmailVerification && !user.emailVerifiedAt) throw forbidden('Please verify your email address first');
 
+  const hasPasskeys = await PasskeyCredential.exists({ userId: user._id });
+  if (hasPasskeys && (!user.twoFactor?.enabled || (!input.totp && !input.recoveryCode))) {
+    throw new AppError(401, 'PASSKEY_REQUIRED', 'Use a registered passkey or security key to finish signing in');
+  }
+
   const second: Record<string, unknown> = {};
   if (user.twoFactor?.enabled) {
     if (!input.totp && !input.recoveryCode) throw new AppError(401, 'TOTP_REQUIRED', 'Enter your authentication code');
@@ -147,6 +153,28 @@ export async function login(input: { email: string; password: string; totp?: str
   const s = await createSession(user._id, meta);
   await audit('auth.login', user._id, meta, s.sessionId);
   return { userId: String(user._id), ...s };
+}
+
+export async function verifyPasskeyLoginPassword(email: string, password: string, meta: ReqMeta): Promise<string> {
+  const user = await User.findOne({ email }).select('+passwordHash status emailVerifiedAt failedLoginCount lockedUntil');
+  if (!user || user.status !== 'active') {
+    await verifyPassword(await dummyHash(), password);
+    throw unauthorized('Invalid email or password');
+  }
+  if (user.lockedUntil && user.lockedUntil > new Date()) throw unauthorized('Invalid email or password');
+  if (!(await verifyPassword(user.passwordHash, password))) {
+    const failed = user.failedLoginCount + 1;
+    await User.updateOne(
+      { _id: user._id },
+      failed >= MAX_FAILED
+        ? { $set: { failedLoginCount: 0, lockedUntil: new Date(Date.now() + LOCK_MS) } }
+        : { $set: { failedLoginCount: failed } },
+    );
+    await audit(failed >= MAX_FAILED ? 'auth.locked' : 'auth.login_failed', user._id, meta, user._id);
+    throw unauthorized('Invalid email or password');
+  }
+  if (env().requireEmailVerification && !user.emailVerifiedAt) throw forbidden('Please verify your email address first');
+  return String(user._id);
 }
 
 export async function logout(sessionId: string, userId: string, meta: ReqMeta): Promise<void> {
@@ -180,6 +208,7 @@ export async function resetPassword(token: string, newPassword: string, meta: Re
     },
   );
   await Session.updateMany({ userId: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+  await PasskeyChallenge.deleteMany({ userId: user._id });
   await audit('auth.password_reset', user._id, meta, user._id);
 }
 
@@ -188,21 +217,23 @@ export async function changePassword(userId: string, sessionId: string, current:
   if (!user || !(await verifyPassword(user.passwordHash, current))) throw unauthorized('Current password is incorrect');
   await User.updateOne({ _id: userId }, { $set: { passwordHash: await hashPassword(next) } });
   await Session.updateMany({ userId, revokedAt: null }, { $set: { revokedAt: new Date() } });
+  await PasskeyChallenge.deleteMany({ userId });
   const s = await createSession(userId, meta, sessionId); // rotation on privilege change
   await audit('auth.password_changed', userId, meta, s.sessionId);
   return s;
 }
 
+export const verifyAccountPassword = (hash: string, password: string) => verifyPassword(hash, password);
+
 export async function listSessions(userId: string, currentSessionId: string) {
   const now = new Date();
   const rows = await Session.find({ userId, revokedAt: null, expiresAt: { $gt: now } })
-    .select('userAgent ipPrefix createdAt lastSeenAt')
+    .select('createdAt lastSeenAt')
     .sort({ lastSeenAt: -1 })
     .lean();
   return rows.map((s) => ({
     id: String(s._id),
-    userAgent: s.userAgent,
-    ipPrefix: s.ipPrefix,
+    device: String(s._id) === currentSessionId ? 'This device' : 'Other device',
     createdAt: s.createdAt,
     lastSeenAt: s.lastSeenAt,
     current: String(s._id) === currentSessionId,

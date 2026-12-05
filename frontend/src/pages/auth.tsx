@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { startAuthentication } from '@simplewebauthn/browser';
 import { Wallet } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
@@ -70,8 +71,10 @@ const loginSchema = z.object({ email: z.string().email('Enter a valid email'), p
 
 export function LoginPage() {
   const { login } = useAuth();
+  const load = useAuth((state) => state.load);
   const nav = useNavigate();
   const [need2fa, setNeed2fa] = useState(false);
+  const [needPasskey, setNeedPasskey] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const f = useForm<z.infer<typeof loginSchema>>({ resolver: zodResolver(loginSchema) });
   const submit = f.handleSubmit(async (v) => {
@@ -80,10 +83,34 @@ export function LoginPage() {
       await login({ email: v.email, password: v.password, ...(v.totp ? (v.totp.length > 6 ? { recoveryCode: v.totp } : { totp: v.totp }) : {}) });
       nav('/dashboard', { replace: true });
     } catch (e) {
-      if (e instanceof ApiError && /two-factor|2fa|code/i.test(e.message) && e.status === 401) setNeed2fa(true);
-      setErr(e);
+      if (e instanceof ApiError && e.status === 401 && e.code === 'PASSKEY_REQUIRED') {
+        setNeedPasskey(true);
+        setNeed2fa(true);
+        setErr(null);
+      } else {
+        if (e instanceof ApiError && /two-factor|2fa|code/i.test(e.message) && e.status === 401) setNeed2fa(true);
+        setErr(e);
+      }
     }
   });
+  const signInWithPasskey = async () => {
+    setErr(null);
+    try {
+      if (!window.PublicKeyCredential) throw new Error('Passkeys are not supported by this browser.');
+      const credentials = f.getValues();
+      const challenge = await post<{ challengeId: string; options: Parameters<typeof startAuthentication>[0]['optionsJSON'] }>('/auth/passkeys/login/options', {
+        email: credentials.email,
+        password: credentials.password,
+      });
+      const response = await startAuthentication({ optionsJSON: challenge.options });
+      const result = await post<{ csrfToken: string }>('/auth/passkeys/login/verify', { challengeId: challenge.challengeId, response });
+      setCsrf(result.csrfToken);
+      await load();
+      nav('/vault', { replace: true });
+    } catch (e) {
+      setErr(e);
+    }
+  };
   return (
     <Shell title="Welcome back">
       <GoogleButton />
@@ -92,6 +119,7 @@ export function LoginPage() {
         <Field label="Password" error={f.formState.errors.password?.message}><Input type="password" autoComplete="current-password" {...f.register('password')} /></Field>
         {need2fa && <Field label="Authenticator code or recovery code"><Input inputMode="numeric" autoComplete="one-time-code" {...f.register('totp')} /></Field>}
         {err ? <ErrorBox error={err} /> : null}
+        {needPasskey && <Button type="button" variant="outline" className="w-full" onClick={() => void signInWithPasskey()}>Continue with passkey or security key</Button>}
         <Button type="submit" className="w-full" loading={f.formState.isSubmitting}>Sign in</Button>
         <div className="flex justify-between text-sm"><Link className="text-brand" to="/forgot-password">Forgot password?</Link><Link className="text-brand" to="/register">Create account</Link></div>
       </form>

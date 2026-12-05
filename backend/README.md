@@ -14,3 +14,4 @@ npm run db:sync-indexes  # production: build indexes once per deploy
 - Other docs: `docs/DATABASE_SCHEMA.md`, `docs/FINANCIAL_RULES.md`, `docs/SECURITY.md`. Load test: `load/k6-smoke.js`.
 - Local databases: from the repo root run `docker compose up mongo redis`.
 - Configure `SMTP_URL` and `EMAIL_FROM` in production to deliver account emails. Without `SMTP_URL`, password-reset requests return an explicit service-unavailable error rather than reporting that an email was sent.
+- Optional end-to-end encrypted vault mode is available at `/vault`. It migrates the legacy JSON export and attachments in the browser, then removes active server-readable finance records and disables server-side finance features. Review the vault threat model and backup-retention limitations in `docs/SECURITY.md`; this is not protection against a maliciously modified web client or old database backups.

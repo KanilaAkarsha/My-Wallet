@@ -1,6 +1,6 @@
 import express, { Router } from 'express';
 import { z } from 'zod';
-import { Account, Budget, BillingSubscription, Payment, RecurringTransaction, SavingsGoal, SubscriptionPlan, User } from '../../database/models/index.js';
+import { Account, Budget, BillingSubscription, EncryptedVault, Payment, RecurringTransaction, SavingsGoal, SubscriptionPlan, User } from '../../database/models/index.js';
 import { env } from '../../config/env.js';
 import { authed, requireAuth } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
@@ -43,6 +43,10 @@ billingWebhookRouter.post('/', express.raw({ type: 'application/json', limit: '1
   const sub = userId ? undefined : await BillingSubscription.findOne({ providerSubscriptionId: o.subscription ?? o.id }).lean();
   const uid = userId ?? (sub ? String(sub.userId) : undefined);
   if (!uid) return void res.json({ received: true, ignored: true });
+  if (await EncryptedVault.exists({ userId: uid })) {
+    logger.debug({ type: event.type }, 'billing event ignored for encrypted-vault account');
+    return void res.json({ received: true, ignored: true });
+  }
   switch (event.type) {
     case 'checkout.session.completed':
       await BillingSubscription.updateOne({ userId: uid }, { $set: { planCode: o.metadata?.planCode ?? 'plus', status: 'active', provider: provider.name, providerCustomerId: o.customer, providerSubscriptionId: o.subscription, cancelAtPeriodEnd: false, pendingPlanCode: null } }, { upsert: true });

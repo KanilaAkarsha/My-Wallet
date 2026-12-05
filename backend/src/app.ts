@@ -10,6 +10,7 @@ import { adminRouter } from './modules/admin/admin.routes.js';
 import { attachmentsRouter } from './modules/attachments/attachments.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { googleRouter } from './modules/auth/google.routes.js';
+import { passkeysRouter } from './modules/auth/passkeys.routes.js';
 import { twoFactorRouter } from './modules/auth/twofactor.routes.js';
 import { billingRouter, billingWebhookRouter } from './modules/billing/billing.routes.js';
 import { billsRouter } from './modules/bills/bills.routes.js';
@@ -27,9 +28,12 @@ import { reportsRouter } from './modules/reports/reports.routes.js';
 import { subscriptionsRouter } from './modules/subscriptions/subscriptions.routes.js';
 import { transactionsRouter } from './modules/transactions/transactions.routes.js';
 import { transfersRouter } from './modules/transfers/transfers.routes.js';
+import { vaultRouter } from './modules/vault/vault.routes.js';
 import { buildOpenApi } from './openapi.js';
 import { bumpVersion } from './shared/cache.js';
 import { logger } from './shared/logger.js';
+
+const standardJsonParser = express.json({ limit: '100kb', strict: true });
 
 export function createApp(): Express {
   const app = express();
@@ -56,9 +60,13 @@ export function createApp(): Express {
   // Webhook needs the RAW body for signature verification, so it is mounted before express.json().
   app.use('/api/v1/billing/webhook', billingWebhookRouter);
 
-  app.use(express.json({ limit: '100kb', strict: true }));
+  app.use((req, res, next) => {
+    if (req.path === '/api/v1/vault' || req.path.startsWith('/api/v1/vault/')) return next();
+    return standardJsonParser(req, res, next);
+  });
   app.use(cookieParser());
   app.use(rejectInjection);
+  app.use('/api/v1', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 
   // Any successful write invalidates that user's derived-view cache (balances are never cached anyway).
   app.use('/api/v1', (req, res, next) => {
@@ -81,6 +89,7 @@ export function createApp(): Express {
   const v1 = '/api/v1';
   app.use(`${v1}/auth/2fa`, twoFactorRouter);
   app.use(`${v1}/auth`, googleRouter);
+  app.use(`${v1}/auth/passkeys`, passkeysRouter);
   app.use(`${v1}/auth`, authRouter);
   app.use(`${v1}/profile`, profileRouter);
   app.use(`${v1}/planner`, plannerRouter);
@@ -100,6 +109,7 @@ export function createApp(): Express {
   app.use(`${v1}/insights`, insightsRouter);
   app.use(`${v1}/attachments`, attachmentsRouter);
   app.use(`${v1}/billing`, billingRouter);
+  app.use(`${v1}/vault`, vaultRouter);
   app.use(`${v1}/admin`, adminRouter);
 
   app.use(notFoundHandler);

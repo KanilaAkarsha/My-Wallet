@@ -6,6 +6,23 @@ import { Money, Progress } from '@/components/ui/primitives';
 import { fmtMoney, chartNum } from '@/lib/utils';
 import { ForgotPage, LoginPage, RegisterPage } from '@/pages/auth';
 import { useUI } from '@/store/ui';
+import { createRecoveryKeyMaterial, createVaultKeyMaterial, decryptVaultPayload, encryptVaultPayload, rewrapForPassword, unlockWithPassword, unlockWithRecoveryKey } from '@/lib/vaultCrypto';
+import { api, setCsrf } from '@/lib/api';
+
+describe('CSRF token rotation', () => {
+  it('uses the replacement token returned after password-change session rotation', async () => {
+    const requestHeaders: Headers[] = [];
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requestHeaders.push(new Headers(init?.headers));
+      return new Response(JSON.stringify({ csrfToken: 'rotated-csrf-token' }), { status: 200 });
+    }) as typeof fetch;
+    setCsrf('old-csrf-token');
+    await api('POST', '/auth/change-password', {});
+    await api('POST', '/auth/sessions/revoke-others', {});
+    expect(requestHeaders[0]?.get('X-CSRF-Token')).toBe('old-csrf-token');
+    expect(requestHeaders[1]?.get('X-CSRF-Token')).toBe('rotated-csrf-token');
+  });
+});
 
 describe('fmtMoney', () => {
   it('groups thousands and pads decimals without float maths', () => {
@@ -71,6 +88,26 @@ describe('auth forms validate before calling the API', () => {
     await userEvent.type(screen.getByLabelText('Confirm password'), 'other');
     await userEvent.click(screen.getByRole('button', { name: /create account/i }));
     expect(await screen.findByText('Use at least 12 characters')).toBeInTheDocument();
+  });
+});
+
+describe('end-to-end vault cryptography', () => {
+  it('encrypts payloads and unlocks the data key by password or recovery key', async () => {
+    const material = await createVaultKeyMaterial('correct horse battery staple', 'user-123');
+    const encrypted = await encryptVaultPayload('private finance data', material.key, 'user-123');
+    expect(encrypted).not.toContain('private finance data');
+    const byPassword = await unlockWithPassword(material.passwordWrap, 'correct horse battery staple', 'user-123');
+    const byRecovery = await unlockWithRecoveryKey(material.recoveryWrap, material.recoveryKey, 'user-123');
+    await expect(decryptVaultPayload(encrypted, byPassword, 'user-123')).resolves.toBe('private finance data');
+    await expect(decryptVaultPayload(encrypted, byRecovery, 'user-123')).resolves.toBe('private finance data');
+    await expect(unlockWithPassword(material.passwordWrap, 'wrong password', 'user-123')).rejects.toThrow();
+    await expect(decryptVaultPayload(encrypted, byPassword, 'another-user')).rejects.toThrow();
+    const newWrap = await rewrapForPassword(material.key, 'new account password', 'user-123');
+    const rewrappedKey = await unlockWithPassword(newWrap, 'new account password', 'user-123');
+    await expect(decryptVaultPayload(encrypted, rewrappedKey, 'user-123')).resolves.toBe('private finance data');
+    const recovery = await createRecoveryKeyMaterial(material.key, 'user-123');
+    const rotatedKey = await unlockWithRecoveryKey(recovery.recoveryWrap, recovery.recoveryKey, 'user-123');
+    await expect(decryptVaultPayload(encrypted, rotatedKey, 'user-123')).resolves.toBe('private finance data');
   });
 });
 

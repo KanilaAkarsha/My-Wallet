@@ -14,6 +14,7 @@
     "db:sync-indexes": "tsx src/scripts/syncIndexes.ts"
   },
   "dependencies": {
+    "@simplewebauthn/server": "^13.3.3",
     "argon2": "^0.41.1",
     "bullmq": "^5.34.0",
     "cookie-parser": "^1.4.7",

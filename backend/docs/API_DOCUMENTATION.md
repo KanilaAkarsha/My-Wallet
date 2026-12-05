@@ -17,17 +17,26 @@ Base path `/api/v1`. **Generated from `backend/src/openapi.ts`** (the live spec 
 | POST | `/auth/register` | public |  | Register (202 whether or not the email exists) |
 | POST | `/auth/verify-email` | public |  | Verify email with token |
 | POST | `/auth/login` | public |  | Log in; sets HTTP-only cookie, returns csrfToken (send TOTP code as `totp` when 2FA is on) |
+| POST | `/auth/passkeys/login/options` | public |  | Verify password and begin passkey sign-in |
+| POST | `/auth/passkeys/login/verify` | public |  | Complete passkey sign-in and create a session |
 | POST | `/auth/logout` | session |  | Log out |
 | POST | `/auth/forgot-password` | public |  | Request reset email (always 202) |
 | POST | `/auth/reset-password` | public |  | Reset password; revokes all sessions |
 | GET | `/auth/me` | session |  | Current user |
 | POST | `/auth/change-password` | session |  | Change password; rotates session |
+| POST | `/auth/verify-password` | session |  | Verify password before vault migration |
 | GET | `/auth/sessions` | session |  | List my sessions |
 | DELETE | `/auth/sessions/{id}` | session |  | Revoke one session |
 | POST | `/auth/sessions/revoke-others` | session |  | Revoke all other sessions |
 | POST | `/auth/2fa/setup` | session |  | Start TOTP setup |
 | POST | `/auth/2fa/enable` | session |  | Confirm TOTP, returns recovery codes once |
 | POST | `/auth/2fa/disable` | session |  | Disable TOTP (password + code) |
+| GET | `/auth/passkeys` | session |  | List registered passkeys and security keys |
+| POST | `/auth/passkeys/register/options` | session |  | Begin passkey or security-key registration |
+| POST | `/auth/passkeys/register/verify` | session |  | Verify and save a passkey or security key |
+| DELETE | `/auth/passkeys/{id}` | session |  | Remove a registered passkey |
+
+Passkey sign-in requires the account password and then a registered passkey/security key. The browser and API must be on the configured secure origin (HTTPS, except localhost). Active-session listings expose only a current/other device label and last-active date/time, not IP address or browser user-agent.
 
 ## Profile
 
@@ -38,6 +47,20 @@ Base path `/api/v1`. **Generated from `backend/src/openapi.ts`** (the live spec 
 | POST | `/profile/onboarding` | session | optional | Complete onboarding (all fields optional) |
 | GET | `/profile/export` | session |  | Export all my data (JSON) |
 | POST | `/profile/delete-account` | session |  | Close account; data erased after retention window |
+
+## End-to-end encrypted vault
+
+Authenticated accounts must use the browser migration flow before accessing finance endpoints. Before migration, only the user's own JSON export and attachment downloads are allowed; after migration, all legacy finance APIs are blocked. The client encrypts the export and attachments locally, then `/vault/initialize` stores the ciphertext and removes active server-readable records. Password and recovery wraps are also opaque to the server. Keep an offline copy of both the recovery key and encrypted backup. Existing database backups can retain pre-migration plaintext until their configured retention expires. Authentication and identity fields (name, phone, email, password verifier, and session state) remain server-side. The vault is a JSON backup/editor, not a replacement for server-computed finance features.
+
+| Method | Path | Auth | Idempotency | Summary |
+|---|---|---|---|---|
+| GET | `/vault` | session |  | Get encrypted vault and readable identity fields |
+| PATCH | `/vault/identity` | session |  | Update readable name and phone |
+| POST | `/vault/initialize` | session |  | Store client ciphertext and purge active legacy records |
+| POST | `/vault/restore` | session |  | Restore a same-account backup if no legacy records remain |
+| POST | `/vault/cleanup` | session |  | Retry removal of legacy cache and attachment files |
+| PUT | `/vault/data` | session |  | Replace encrypted payload with a revision check |
+| PUT | `/vault/keys` | session |  | Rotate password/recovery wraps with a revision check |
 
 ## Planner
 

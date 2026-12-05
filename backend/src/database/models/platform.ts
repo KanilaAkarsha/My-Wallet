@@ -58,6 +58,54 @@ const subscriptionPlanSchema = new Schema<any>(
   baseOptions,
 );
 
+/** Opaque end-to-end encrypted user vault. The server stores ciphertext and wrapped keys only. */
+const encryptedVaultSchema = new Schema<any>(
+  {
+    userId: { ...userRef(), unique: true },
+    schemaVersion: { type: Number, required: true, enum: [1] },
+    revision: { type: Number, required: true, min: 1 },
+    encryptedPayload: { type: String, required: true, maxlength: 15_800_000, select: false },
+    passwordWrap: {
+      salt: { type: String, required: true },
+      iv: { type: String, required: true },
+      ciphertext: { type: String, required: true },
+      iterations: { type: Number, required: true, enum: [310000] },
+    },
+    recoveryWrap: {
+      salt: { type: String, required: true },
+      iv: { type: String, required: true },
+      ciphertext: { type: String, required: true },
+      iterations: { type: Number, required: true, enum: [310000] },
+    },
+  },
+  baseOptions,
+);
+
+const passkeyCredentialSchema = new Schema<any>(
+  {
+    userId: { ...userRef(), index: true },
+    credentialId: { type: String, required: true, unique: true },
+    publicKey: { type: Buffer, required: true },
+    counter: { type: Number, required: true, min: 0 },
+    transports: { type: [String], default: [] },
+    name: { type: String, required: true, trim: true, maxlength: 60 },
+  },
+  baseOptions,
+);
+
+const passkeyChallengeSchema = new Schema<any>(
+  {
+    challengeId: { type: String, required: true, unique: true },
+    userId: userRef(),
+    sessionId: String,
+    purpose: { type: String, required: true, enum: ['register', 'login'] },
+    challenge: { type: String, required: true },
+    expiresAt: { type: Date, required: true },
+  },
+  baseOptions,
+);
+passkeyChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
 /** Server-side idempotency: (userId, key) maps to the stored response of the first request. */
 const idempotencyRecordSchema = new Schema<any>(
   {
@@ -112,4 +160,7 @@ export const Payment: any = model('Payment', paymentSchema);
 export const Attachment: any = model('Attachment', attachmentSchema);
 export const AuditLog: any = model('AuditLog', auditLogSchema);
 export const SubscriptionPlan: any = model('SubscriptionPlan', subscriptionPlanSchema);
+export const EncryptedVault: any = model('EncryptedVault', encryptedVaultSchema);
+export const PasskeyCredential: any = model('PasskeyCredential', passkeyCredentialSchema);
+export const PasskeyChallenge: any = model('PasskeyChallenge', passkeyChallengeSchema);
 export const IdempotencyRecord: any = model('IdempotencyRecord', idempotencyRecordSchema);

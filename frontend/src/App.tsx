@@ -18,6 +18,7 @@ import { BillsPage, RecurringPage, SubscriptionsPage } from './pages/Schedules';
 import { SettingsPage } from './pages/Settings';
 import { NewTransactionPage, TransactionDetail, TransactionsPage } from './pages/Transactions';
 import { TransfersPage } from './pages/Transfers';
+import { VaultPage } from './pages/Vault';
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2, refetchOnWindowFocus: false } } });
 
@@ -26,6 +27,7 @@ function Protected({ role }: { role?: 'admin' }) {
   const loc = useLocation();
   if (loading) return <div className="grid min-h-dvh place-items-center text-sm text-muted-foreground">Loading…</div>;
   if (!me) return <Navigate to="/login" state={{ from: loc.pathname }} replace />;
+  if (loc.pathname !== '/vault' && loc.pathname !== '/settings/security') return <Navigate to="/vault" replace />;
   if (role === 'admin' && me.role === 'user') return <Navigate to="/dashboard" replace />;
   return <Outlet />;
 }
@@ -52,6 +54,7 @@ export default function App() {
           <Route path="/forgot-password" element={<ForgotPage />} />
           <Route path="/reset-password" element={<ResetPage />} />
           <Route path="/verify-email" element={<VerifyPage />} />
+          <Route element={<Protected />}><Route path="/vault" element={<VaultPage />} /></Route>
           <Route element={<Protected />}>
             <Route path="/onboarding" element={<Onboarding />} />
             <Route element={<AppShell />}>

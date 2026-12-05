@@ -10,7 +10,8 @@ Status legend: ✅ implemented + unit-tested · 🟡 implemented, needs MongoDB 
 - 🟡 Lockout: 5 failures → 15 min; plus IP rate limits. Unknown-user logins verify against a dummy hash (timing equalised). Same message for bad credentials/locked/unknown.
 - 🟡 No account enumeration on register / forgot-password.
 - 🟡 Email verification and reset tokens: 256-bit, stored hashed, expiring (24h / 30m), single use.
-- ⬜ Optional 2FA (TOTP) — fields + AES-GCM primitive exist, endpoints pending.
+- 🟡 Optional TOTP authenticator with replay protection and one-time recovery codes; secret is field-encrypted.
+- 🟡 Passkeys/FIDO2 security keys: password plus WebAuthn assertion, origin/RP-bound challenges, single-use short-lived challenge records, and signature-counter checks. Requires HTTPS (localhost for development).
 
 ## Data isolation
 - `userId` comes only from the session. Request bodies are `.strict()` Zod schemas, so a client-supplied `userId`/`role` is rejected.
@@ -25,6 +26,9 @@ Status legend: ✅ implemented + unit-tested · 🟡 implemented, needs MongoDB 
 - ✅ pino redaction for credentials, cookies, and financial fields; request bodies/queries are never logged.
 - ✅ Audit log stores ids/actions only (IP truncated to /24), no amounts or descriptions.
 - ✅ AES-256-GCM field encryption (AAD-bound to owner, key ids for rotation). **Only used for 2FA secrets (pending).** Transaction text and balances are **not** application-encrypted; protection relies on Atlas encryption at rest + TLS. Do not claim otherwise.
+- 🟡 Mandatory E2EE vault mode: authenticated accounts are limited to the browser-based export/migration endpoints until initialization. The browser encrypts an export with a random AES-256-GCM key, wrapped using PBKDF2-derived account-password and user-held recovery keys. The backend stores only encrypted payload and wrapped keys for vault content. On activation, active legacy finance records, profiles, audit entries, attachment files, and idempotency responses are removed in a Mongo transaction; session IP/user-agent metadata is stripped and legacy finance APIs are blocked. Authentication and account identity data required to operate the account remain server-side.
+- Vault mode disables the existing server-calculated financial features; only the private encrypted JSON backup can be viewed/edited in the vault screen. Existing database snapshots/backups can retain plaintext until the hosting provider's retention period expires. Migration is limited by the MongoDB document size; oversized exports are rejected before activation.
+- Vault threat model: this protects against database readers and backend code that handles stored vault data. It does **not** protect against a malicious party who can change and serve the frontend JavaScript, compromised user devices/extensions, or data already present in retained backups. Stronger assurance against a malicious app operator requires independently distributed/signed client software and reproducible audits. Password reset alone cannot recover the vault; users need the recovery key.
 - ⬜ Data export, account deletion, retention jobs, receipt upload (planned).
 
 ## Known limitations
@@ -34,7 +38,7 @@ Status legend: ✅ implemented + unit-tested · 🟡 implemented, needs MongoDB 
 - Dependency audit and a formal security review are Phase 8.
 
 ## Additions since Phase 1
-- TOTP 2FA with replay protection and hashed one-time recovery codes; secrets encrypted with AES-256-GCM (AAD-bound, key IDs).
+- Active-session UI/API expose a coarse current/other device label and last-active time only; IP and user-agent values are not returned.
 - Attachments: raw-body upload, magic-byte sniffing (declared type is ignored), 5 MB cap, ownership-checked download, never served from a public path.
 - Billing webhook uses raw body + signature verification; plan state changes only via verified webhooks (never from the client).
 - CSV export neutralises spreadsheet formula injection. Admin endpoints expose account metadata only and write an audit log.

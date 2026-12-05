@@ -93,13 +93,67 @@ describe.skipIf(!URI)('auth + isolation (MongoDB)', () => {
     await request(app).post('/api/v1/auth/login').send({ email: 'reset@example.com', password: 'brand-new-password-2' }).expect(200);
   });
 
+  it('password change returns a fresh CSRF token for the rotated session', async () => {
+    const { agent, csrf } = await signUp('csrf-rotation@example.com');
+    const changed = await agent.post('/api/v1/auth/change-password')
+      .set('X-CSRF-Token', csrf)
+      .send({ currentPassword: PW, newPassword: 'a-new-valid-password-2' })
+      .expect(200);
+    expect(changed.body.csrfToken).toBeTruthy();
+    await agent.post('/api/v1/auth/logout').set('X-CSRF-Token', csrf).expect(403);
+    await agent.post('/api/v1/auth/logout').set('X-CSRF-Token', changed.body.csrfToken).expect(204);
+  });
+
+  it('vault initialization stores opaque ciphertext and blocks legacy finance APIs', async () => {
+    const { Account, AuditLog, EncryptedVault, Profile, Session, User } = await import('../database/models/index.js');
+    const { agent, csrf } = await signUp('vault@example.com');
+    const user = await User.findOne({ email: 'vault@example.com' }).lean();
+    await Profile.updateOne({ userId: user!._id }, { $set: { displayName: 'Private Name', phone: '+94770000000' } });
+    await Account.create({ userId: user!._id, name: 'Private account', type: 'cash', currency: 'LKR', openingBalanceMinor: 1200n });
+    await Session.updateMany({ userId: user!._id }, { $set: { userAgent: 'private device', ipPrefix: '192.0.2.0' } });
+    await agent.get('/api/v1/accounts').expect(423);
+    await agent.get('/api/v1/profile/export').expect(200);
+    const wrap = { salt: 'A'.repeat(22), iv: 'B'.repeat(16), ciphertext: 'C'.repeat(64), iterations: 310000 };
+    const encryptedPayload = `v1.${'D'.repeat(16)}.${'E'.repeat(64)}`;
+    await agent.post('/api/v1/vault/initialize').set('X-CSRF-Token', csrf).send({
+      schemaVersion: 1, encryptedPayload, passwordWrap: wrap, recoveryWrap: wrap,
+    }).expect(201);
+    expect(await Account.countDocuments({ userId: user!._id })).toBe(0);
+    expect(await Profile.countDocuments({ userId: user!._id })).toBe(0);
+    expect(await AuditLog.countDocuments({ userId: user!._id })).toBe(0);
+    expect(await Session.countDocuments({ userId: user!._id, userAgent: { $exists: true } })).toBe(0);
+    expect(await Session.countDocuments({ userId: user!._id, ipPrefix: { $exists: true } })).toBe(0);
+    expect(await EncryptedVault.findOne({ userId: user!._id }).select('+encryptedPayload').lean()).toMatchObject({ encryptedPayload });
+    await agent.get('/api/v1/accounts').expect(423);
+    await agent.get('/api/v1/vault').expect(200);
+    const updatedPayload = `v1.${'F'.repeat(16)}.${'G'.repeat(64)}`;
+    await agent.put('/api/v1/vault/data').set('X-CSRF-Token', csrf).send({ expectedRevision: 1, encryptedPayload: updatedPayload }).expect(200, { revision: 2 });
+    await agent.put('/api/v1/vault/data').set('X-CSRF-Token', csrf).send({ expectedRevision: 1, encryptedPayload }).expect(409);
+    await agent.post('/api/v1/vault/cleanup').set('X-CSRF-Token', csrf).expect(200, { cleaned: true });
+    await agent.post('/api/v1/auth/logout').set('X-CSRF-Token', csrf).expect(204);
+    expect(await AuditLog.countDocuments({ userId: user!._id })).toBe(0);
+  });
+
   it('users can list and revoke their own sessions but never another user’s', async () => {
     const a = await signUp('sa@example.com');
     const b = await signUp('sb@example.com');
     const bSessions = await b.agent.get('/api/v1/auth/sessions').expect(200);
     const bSessionId = bSessions.body.sessions[0].id as string;
+    expect(bSessions.body.sessions[0]).toMatchObject({ device: 'This device' });
+    expect(bSessions.body.sessions[0]).not.toHaveProperty('userAgent');
+    expect(bSessions.body.sessions[0]).not.toHaveProperty('ipPrefix');
     await a.agent.delete(`/api/v1/auth/sessions/${bSessionId}`).set('X-CSRF-Token', a.csrf).expect(404);
     await b.agent.get('/api/v1/auth/me').expect(200); // still alive
+  });
+
+  it('creates a short-lived, session-bound passkey registration challenge', async () => {
+    const { agent, csrf } = await signUp('passkey@example.com');
+    const options = await agent.post('/api/v1/auth/passkeys/register/options').set('X-CSRF-Token', csrf).send({}).expect(200);
+    expect(options.body.challengeId).toMatch(/^[A-Za-z0-9_-]{20,40}$/);
+    expect(options.body.options.rp.id).toBe('localhost');
+    expect(options.body.options.challenge).toBeTruthy();
+    await agent.get('/api/v1/auth/passkeys').expect(200, { passkeys: [] });
+    await agent.post('/api/v1/auth/passkeys/login/options').send({ email: 'passkey@example.com', password: PW }).expect(401);
   });
 
   it('ownership helpers: user A cannot load, or reference, user B’s documents', async () => {
