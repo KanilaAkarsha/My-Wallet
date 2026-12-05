@@ -164,11 +164,11 @@ describe('account creation', () => {
     render(<QueryClientProvider client={client}><MemoryRouter><AccountsPage /></MemoryRouter></QueryClientProvider>);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add account' }));
-    expect(await screen.findByRole('dialog', { name: 'Add account' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Add account' })).toBeInTheDocument();
     await user.type(screen.getByPlaceholderText('e.g. Commercial Bank'), 'Daily bank');
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
-    expect(screen.queryByRole('dialog', { name: 'Add account' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Add account' })).not.toBeInTheDocument();
     const post = calls.find((call) => call.method === 'POST');
     expect(post).toBeDefined();
     expect(JSON.parse(post!.body!)).toMatchObject({ name: 'Daily bank', type: 'bank', openingBalance: '0' });

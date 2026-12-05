@@ -15,6 +15,32 @@ import { PlanGate } from './Planning';
 import { passwordRule } from './auth';
 
 const TABS = [['profile', 'Profile'], ['preferences', 'Preferences'], ['security', 'Security'], ['billing', 'Plan & billing'], ['data', 'Privacy & data']] as const;
+const PLAN_LIMIT_LABELS: Record<string, string> = {
+  accounts: 'Accounts',
+  budgets: 'Budgets',
+  savingsGoals: 'Savings goals',
+  recurring: 'Recurring transactions',
+  reportMonths: 'Report history',
+};
+const PLAN_FEATURE_LABELS: Record<string, string> = {
+  'accounts.basic': 'Accounts',
+  'budgets.basic': 'Budgets',
+  'reports.advanced': 'Advanced reports',
+  goals: 'Savings goals',
+  recurring: 'Recurring transactions',
+  bills: 'Bills',
+  subscriptions: 'Subscription tracking',
+  insights: 'Insights',
+  'analytics.advanced': 'Advanced analytics',
+  'exports.advanced': 'Advanced exports',
+  'support.priority': 'Priority support',
+};
+
+function planLimitText(key: string, value: number) {
+  if (key === 'reportMonths') return `${value} months of report history`;
+  if (value === 0) return `${PLAN_LIMIT_LABELS[key] ?? key}: not included`;
+  return `${PLAN_LIMIT_LABELS[key] ?? key}: up to ${value}`;
+}
 
 export function SettingsPage() {
   const { tab = 'profile' } = useParams();
@@ -146,11 +172,15 @@ function BillingTab() {
     <div className="max-w-3xl space-y-4">
       <Card className="space-y-2 p-5"><div className="flex items-center gap-2"><h2 className="font-semibold capitalize">{data.current.code} plan</h2><Badge tone="good">{data.current.status}</Badge></div>
         {data.current.trialEndsAt && <p className="text-sm text-muted-foreground">Trial ends {fmtDate(data.current.trialEndsAt)}</p>}
-        <div className="space-y-2 pt-2">{data.usage.map((u: any) => <div key={u.key} className="space-y-1 text-sm"><div className="flex justify-between capitalize"><span>{u.key.replace(/([A-Z])/g, ' $1')}</span><span className="num text-muted-foreground">{u.used} / {u.limit}</span></div><Progress value={u.limit ? (u.used / u.limit) * 100 : 100} tone={u.overLimit ? 'bad' : undefined} /></div>)}</div>
+        <h3 className="pt-2 text-sm font-medium">Your current usage</h3>
+        <div className="space-y-2">{data.usage.map((u: any) => <div key={u.key} className="space-y-1 text-sm"><div className="flex justify-between gap-3"><span>{PLAN_LIMIT_LABELS[u.key] ?? u.key}</span><span className="num text-muted-foreground">{u.used} / {u.limit}</span></div><Progress value={u.limit ? (u.used / u.limit) * 100 : 100} tone={u.overLimit ? 'bad' : undefined} /></div>)}</div>
+        <div className="border-t pt-3"><h3 className="mb-2 text-sm font-medium">Limits on your current plan</h3><ul className="grid gap-1 text-sm text-muted-foreground sm:grid-cols-2">{Object.entries(data.current.limits).map(([key, value]) => <li key={key}>{planLimitText(key, value as number)}</li>)}</ul></div>
         <p className="text-xs text-muted-foreground">Limits only stop you creating new items; your existing data and history are never hidden or deleted.</p></Card>
       {!data.providerConfigured && <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">Online payments are not configured on this server, so paid upgrades are unavailable. Free trials still work.</p>}
       <div className="grid gap-3 sm:grid-cols-3">{data.plans.map((p: any) => (
         <Card key={p.code} className="space-y-2 p-4"><p className="font-semibold">{p.name}</p><p className="text-lg">{p.price}<span className="text-xs text-muted-foreground"> / {p.interval}</span></p>
+          <ul className="space-y-1 border-t py-2 text-sm text-muted-foreground">{Object.entries(p.limits).map(([key, value]) => <li key={key}>{planLimitText(key, value as number)}</li>)}</ul>
+          {p.features?.length > 0 && <p className="text-xs text-muted-foreground">Includes: {p.features.map((feature: string) => PLAN_FEATURE_LABELS[feature] ?? feature).join(', ')}</p>}
           {data.current.code === p.code ? <Badge tone="good">Current</Badge> : p.code === 'free' ? <Button size="sm" variant="outline" onClick={() => downgrade.mutate({ planCode: 'free' })}>Downgrade</Button> : (<div className="flex flex-col gap-1.5">
             {p.trialDays > 0 && data.current.code === 'free' && <Button size="sm" variant="outline" onClick={() => trial.mutate({ planCode: p.code })}>Start {p.trialDays}-day trial</Button>}
             {data.providerConfigured && <Button size="sm" onClick={() => checkout.mutate({ planCode: p.code })}>Upgrade</Button>}</div>)}</Card>))}</div>

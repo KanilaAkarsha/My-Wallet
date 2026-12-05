@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { Link, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { useGet, useSend } from '@/components/ui/hooks';
-import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Modal, Money, PageHeader, Select, Skeleton } from '@/components/ui/primitives';
+import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Money, PageHeader, Select, Skeleton } from '@/components/ui/primitives';
 import { fmtDate } from '@/lib/utils';
 import { TxRow } from './Transactions';
 
@@ -35,10 +35,28 @@ export function AccountsPage() {
   const f = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { type: 'bank', openingBalance: '0' } });
   const create = useSend('POST', '/accounts', { onSuccess: () => { setOpen(false); f.reset(); } });
   const accounts = data?.accounts ?? [];
+  const closeForm = () => { setOpen(false); create.reset(); f.reset(); };
   return (
     <div>
-      <PageHeader title="Accounts" sub="Balances are computed from your transaction history." action={<Button type="button" onClick={() => setOpen(true)}>Add account</Button>} />
-      {error ? <ErrorBox error={error} retry={() => void refetch()} /> : isLoading ? <Skeleton className="h-40" /> : accounts.length === 0 ? <Card><Empty title="No accounts yet" hint="Add cash, a bank account or an e-wallet." action={<Button type="button" onClick={() => setOpen(true)}>Add account</Button>} /></Card> : (
+      <PageHeader title="Accounts" sub="Balances are computed from your transaction history." action={<Button type="button" aria-expanded={open} aria-controls="account-create-form" onClick={() => setOpen((value) => !value)}>{open ? 'Close form' : 'Add account'}</Button>} />
+      {open && <Card id="account-create-form" className="mb-4 space-y-4 p-5">
+        <h2 className="font-semibold">Add account</h2>
+        <form onSubmit={f.handleSubmit((v) => create.mutate(v as any))} className="space-y-4" noValidate>
+          <Field label="Name" error={f.formState.errors.name?.message}><Input {...f.register('name')} placeholder="e.g. Commercial Bank" /></Field>
+          <Field label="Type"><Select {...f.register('type')}>
+            <optgroup label="Everyday accounts">{ACCOUNT_TYPES.everyday.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
+            <optgroup label="Investments">{ACCOUNT_TYPES.investments.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
+            <optgroup label="Other">{ACCOUNT_TYPES.other.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
+          </Select></Field>
+          <Field label="Opening balance" hint="Your balance today. History you add later is included on top." error={f.formState.errors.openingBalance?.message}><Input inputMode="decimal" {...f.register('openingBalance')} /></Field>
+          {create.error && <ErrorBox error={create.error} />}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" loading={create.isPending}>Create account</Button>
+            <Button type="button" variant="outline" onClick={closeForm} disabled={create.isPending}>Cancel</Button>
+          </div>
+        </form>
+      </Card>}
+      {error ? <ErrorBox error={error} retry={() => void refetch()} /> : isLoading ? <Skeleton className="h-40" /> : accounts.length === 0 ? <Card><Empty title="No accounts yet" hint="Add cash, a bank account or an e-wallet." /></Card> : (
         <>
           <div className="mb-4 flex flex-wrap gap-3">{data?.totals.map((t) => <Card key={t.currency} className="px-4 py-3"><p className="text-xs text-muted-foreground">Total ({t.currency})</p><Money value={t.total} currency={t.currency} className="text-xl font-semibold" /></Card>)}</div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -53,19 +71,6 @@ export function AccountsPage() {
           </div>
         </>
       )}
-      <Modal open={open} onOpenChange={setOpen} title="Add account">
-        <form onSubmit={f.handleSubmit((v) => create.mutate(v as any))} className="space-y-4" noValidate>
-          <Field label="Name" error={f.formState.errors.name?.message}><Input {...f.register('name')} placeholder="e.g. Commercial Bank" /></Field>
-          <Field label="Type"><Select {...f.register('type')}>
-            <optgroup label="Everyday accounts">{ACCOUNT_TYPES.everyday.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
-            <optgroup label="Investments">{ACCOUNT_TYPES.investments.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
-            <optgroup label="Other">{ACCOUNT_TYPES.other.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
-          </Select></Field>
-          <Field label="Opening balance" hint="Your balance today. History you add later is included on top." error={f.formState.errors.openingBalance?.message}><Input inputMode="decimal" {...f.register('openingBalance')} /></Field>
-          {create.error && <ErrorBox error={create.error} />}
-          <Button type="submit" className="w-full" loading={create.isPending}>Create account</Button>
-        </form>
-      </Modal>
     </div>
   );
 }
