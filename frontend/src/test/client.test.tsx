@@ -186,12 +186,15 @@ describe('account creation', () => {
     expect(await screen.findByRole('heading', { name: 'Add account' })).toBeInTheDocument();
     expect(screen.getByRole('combobox')).toHaveTextContent('Bank account');
     await user.type(screen.getByPlaceholderText('e.g. Commercial Bank'), 'Daily bank');
+    await user.click(screen.getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Cash in hand' }));
+    expect(screen.getByRole('combobox')).toHaveTextContent('Cash in hand');
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
     expect(screen.queryByRole('heading', { name: 'Add account' })).not.toBeInTheDocument();
     const post = calls.find((call) => call.method === 'POST');
     expect(post).toBeDefined();
-    expect(JSON.parse(post!.body!)).toMatchObject({ name: 'Daily bank', type: 'bank', openingBalance: '0' });
+    expect(JSON.parse(post!.body!)).toMatchObject({ name: 'Daily bank', type: 'cash', openingBalance: '0' });
     client.clear();
   });
 });
