@@ -50,7 +50,7 @@ Passkey sign-in requires the account password and then a registered passkey/secu
 
 ## End-to-end encrypted vault
 
-Authenticated accounts must use the browser migration flow before accessing finance endpoints. Before migration, only the user's own JSON export and attachment downloads are allowed; after migration, all legacy finance APIs are blocked. The client encrypts the export and attachments locally, then `/vault/initialize` stores the ciphertext and removes active server-readable records. Password and recovery wraps are also opaque to the server. Keep an offline copy of both the recovery key and encrypted backup. Existing database backups can retain pre-migration plaintext until their configured retention expires. Authentication and identity fields (name, phone, email, password verifier, and session state) remain server-side. The vault is a JSON backup/editor, not a replacement for server-computed finance features.
+Vault mode is optional and can be enabled from Settings. Until migration, normal finance APIs and features continue to work. The client encrypts the export and attachments locally, then `/vault/initialize` stores the ciphertext and removes active server-readable records; after activation, legacy finance APIs are blocked. Password and recovery wraps are opaque to the server. Keep an offline copy of both the recovery key and encrypted backup. Existing database backups can retain pre-migration plaintext until their configured retention expires. Authentication and identity fields (name, phone, email, password verifier, and session state) remain server-side. The vault is a JSON backup/editor, not a replacement for server-computed finance features.
 
 | Method | Path | Auth | Idempotency | Summary |
 |---|---|---|---|---|

@@ -104,14 +104,14 @@ describe.skipIf(!URI)('auth + isolation (MongoDB)', () => {
     await agent.post('/api/v1/auth/logout').set('X-CSRF-Token', changed.body.csrfToken).expect(204);
   });
 
-  it('vault initialization stores opaque ciphertext and blocks legacy finance APIs', async () => {
+  it('vault initialization is optional and blocks legacy finance APIs after activation', async () => {
     const { Account, AuditLog, EncryptedVault, Profile, Session, User } = await import('../database/models/index.js');
     const { agent, csrf } = await signUp('vault@example.com');
     const user = await User.findOne({ email: 'vault@example.com' }).lean();
     await Profile.updateOne({ userId: user!._id }, { $set: { displayName: 'Private Name', phone: '+94770000000' } });
     await Account.create({ userId: user!._id, name: 'Private account', type: 'cash', currency: 'LKR', openingBalanceMinor: 1200n });
     await Session.updateMany({ userId: user!._id }, { $set: { userAgent: 'private device', ipPrefix: '192.0.2.0' } });
-    await agent.get('/api/v1/accounts').expect(423);
+    await agent.get('/api/v1/accounts').expect(200);
     await agent.get('/api/v1/profile/export').expect(200);
     const wrap = { salt: 'A'.repeat(22), iv: 'B'.repeat(16), ciphertext: 'C'.repeat(64), iterations: 310000 };
     const encryptedPayload = `v1.${'D'.repeat(16)}.${'E'.repeat(64)}`;

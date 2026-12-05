@@ -72,17 +72,11 @@ export const requireAuth: RequestHandler = async (req: Request, _res: Response, 
       /^\/api\/v1\/vault(?:\/.*)?$/,
       /^\/api\/v1\/profile\/delete-account$/,
     ].some((pattern) => pattern.test(route));
-    const migrationRead = !vaultEnabled && (
-      (req.method === 'GET' && route === '/api/v1/profile/export') ||
-      (req.method === 'GET' && /^\/api\/v1\/attachments\/[0-9a-f]{24}$/i.test(route))
-    );
-    if (!alwaysAllowed && !migrationRead) {
+    if (vaultEnabled && !alwaysAllowed) {
       return next(new AppError(
         423,
-        vaultEnabled ? 'VAULT_MODE_ENABLED' : 'VAULT_MIGRATION_REQUIRED',
-        vaultEnabled
-          ? 'This account uses its end-to-end encrypted vault. Legacy server-side data features are disabled.'
-          : 'Encrypt and migrate your data in the private vault before using finance features.',
+        'VAULT_MODE_ENABLED',
+        'This account uses its end-to-end encrypted vault. Legacy server-side data features are disabled.',
       ));
     }
     next();

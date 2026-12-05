@@ -3,7 +3,7 @@ import { startRegistration } from '@simplewebauthn/browser';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { NavLink, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, NavLink, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { useGet, useSend } from '@/components/ui/hooks';
 import { Badge, Button, Card, CardHeader, ErrorBox, Field, Input, PageHeader, Progress, Select, Skeleton, Toggle } from '@/components/ui/primitives';
@@ -98,6 +98,11 @@ function SecurityTab() {
   });
   return (
     <div className="max-w-2xl space-y-4">
+      {!me?.vaultEnabled && <Card className="space-y-3 border-brand/30 p-5">
+        <h2 className="text-sm font-semibold">Private vault encryption</h2>
+        <p className="text-sm text-muted-foreground">Optionally encrypt your financial data in your browser before it is stored. Enabling this permanently removes active server-readable finance records and turns off dashboards and other server-side finance features for this account.</p>
+        <Link to="/vault" className="inline-flex min-h-10 items-center rounded-md border px-4 text-sm font-medium hover:bg-muted">Review and enable encryption</Link>
+      </Card>}
       <Card className="p-5"><h2 className="mb-3 text-sm font-semibold">Change password</h2>
         <form onSubmit={pw.handleSubmit((v) => change.mutate(v as any))} className="max-w-sm space-y-3" noValidate>
           <Field label="Current password" error={pw.formState.errors.currentPassword?.message}><Input type="password" autoComplete="current-password" {...pw.register('currentPassword')} /></Field>

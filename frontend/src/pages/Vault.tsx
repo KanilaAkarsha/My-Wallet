@@ -215,7 +215,7 @@ export function VaultPage() {
           Your browser encrypts vault content before upload. The server stores ciphertext and password/recovery-wrapped keys; it cannot decrypt your vault. Name, phone, and email remain available for account support.
         </p>
         <p className="text-sm text-expense">
-          Migration is required before using this app. Until you migrate, existing records remain server-readable. Migration removes active legacy records and their attachment files. Historical database backups may retain old plaintext until your hosting provider’s backup-retention period expires. Dashboards, reports, search, reminders, and other server-side finance features are unavailable in vault mode. Keep an independent backup of your recovery key. A password reset alone cannot recover your vault.
+          Enabling vault mode is optional. Before migration, existing records remain server-readable and the app’s normal finance features continue to work. Migration removes active legacy records and their attachment files. Historical database backups may retain old plaintext until your hosting provider’s backup-retention period expires. After migration, dashboards, reports, search, reminders, and other server-side finance features are unavailable in vault mode. Keep an independent backup of your recovery key. A password reset alone cannot recover your vault.
         </p>
         <p className="text-xs text-muted-foreground">
           This web app is delivered by its operator. Encryption protects stored data from database/backend access, but a maliciously modified web client could capture data after you unlock it. Do not treat this as protection from a compromised device or malicious deployment.

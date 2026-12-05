@@ -27,7 +27,7 @@ function Protected({ role }: { role?: 'admin' }) {
   const loc = useLocation();
   if (loading) return <div className="grid min-h-dvh place-items-center text-sm text-muted-foreground">Loading…</div>;
   if (!me) return <Navigate to="/login" state={{ from: loc.pathname }} replace />;
-  if (loc.pathname !== '/vault' && loc.pathname !== '/settings/security') return <Navigate to="/vault" replace />;
+  if (me.vaultEnabled && loc.pathname !== '/vault' && loc.pathname !== '/settings/security') return <Navigate to="/vault" replace />;
   if (role === 'admin' && me.role === 'user') return <Navigate to="/dashboard" replace />;
   return <Outlet />;
 }
