@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { Wallet } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
@@ -58,7 +58,10 @@ function GoogleButton() {
 export function GoogleDonePage() {
   const nav = useNavigate();
   const load = useAuth((s) => s.load);
+  const started = useRef(false);
   useEffect(() => {
+    if (started.current) return;
+    started.current = true;
     get<{ csrfToken: string }>('/auth/csrf')
       .then(async (r) => { setCsrf(r.csrfToken); await load(); nav('/dashboard', { replace: true }); })
       .catch(() => nav('/login?error=google_failed', { replace: true }));

@@ -1,10 +1,11 @@
+import { StrictMode } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Money, Progress } from '@/components/ui/primitives';
 import { fmtMoney, chartNum } from '@/lib/utils';
-import { ForgotPage, LoginPage, RegisterPage } from '@/pages/auth';
+import { ForgotPage, GoogleDonePage, LoginPage, RegisterPage } from '@/pages/auth';
 import { useUI } from '@/store/ui';
 import { createRecoveryKeyMaterial, createVaultKeyMaterial, decryptVaultPayload, encryptVaultPayload, rewrapForPassword, unlockWithPassword, unlockWithRecoveryKey } from '@/lib/vaultCrypto';
 import { api, setCsrf } from '@/lib/api';
@@ -128,6 +129,21 @@ describe('Google sign-in button', () => {
     mockProviders(false);
     render(<MemoryRouter initialEntries={['/login?error=google_two_factor']}><LoginPage /></MemoryRouter>);
     expect(await screen.findByRole('alert')).toHaveTextContent(/two-factor/i);
+  });
+  it('only performs the one-time CSRF handoff once under StrictMode', async () => {
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.endsWith('/auth/csrf')) return new Response(JSON.stringify({ csrfToken: 'oauth-csrf-token' }), { status: 200 });
+      if (url.endsWith('/auth/me')) return new Response(JSON.stringify({ id: 'user-1', vaultEnabled: false }), { status: 200 });
+      return new Response('{}', { status: 404 });
+    }) as typeof fetch;
+    render(<StrictMode><MemoryRouter><GoogleDonePage /></MemoryRouter></StrictMode>);
+    await screen.findByText('One moment.');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls.filter((url) => url.endsWith('/auth/csrf'))).toHaveLength(1);
+    expect(calls.filter((url) => url.endsWith('/auth/me'))).toHaveLength(1);
   });
 });
 

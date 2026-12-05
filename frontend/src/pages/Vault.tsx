@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { Badge, Button, Card, ErrorBox, Field, Input, PageHeader, Textarea } from '@/components/ui/primitives';
+import { Badge, Button, Card, ErrorBox, Field, Input, Textarea } from '@/components/ui/primitives';
 import { api, apiUrl, get, post } from '@/lib/api';
 import {
   createRecoveryKeyMaterial, createVaultKeyMaterial, decryptVaultPayload, encryptVaultPayload, rewrapForPassword,
@@ -202,13 +202,13 @@ export function VaultPage() {
     await post('/vault/cleanup');
   });
 
-  const pageClass = 'mx-auto w-full max-w-3xl space-y-4 px-4 py-6 sm:px-6';
+  const pageClass = 'mx-auto w-full max-w-6xl space-y-4 px-4 py-6 sm:px-6';
   if (isLoading) return <div className={`${pageClass} text-sm text-muted-foreground`}>Loading private vault…</div>;
   if (error) return <div className={pageClass}><ErrorBox error={error} /></div>;
 
   return (
     <div className={pageClass}>
-      <PageHeader title="Private vault" />
+      <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Private vault</h1>
       <Card className="space-y-3 p-5">
         <div className="flex items-center gap-2"><h2 className="font-semibold">End-to-end encryption</h2><Badge tone={data?.enabled ? 'good' : 'neutral'}>{data?.enabled ? 'Enabled' : 'Not enabled'}</Badge></div>
         <p className="text-sm text-muted-foreground">
