@@ -22,7 +22,7 @@ export default function Dashboard() {
   return (
     <div className="space-y-5">
       <PageHeader title="Dashboard" action={<Select value={range} onChange={(e) => setRange(e.target.value)} className="w-40" aria-label="Date range">{RANGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>} />
-      {noData && <Card className="p-5"><Empty title="Let’s set up your first account" hint="Add an account (cash, bank, wallet) to start tracking." action={<Link to="/accounts"><Button>Add account</Button></Link>} /></Card>}
+      {noData && <Card className="p-5"><Empty title="Let’s set up your first account" hint="Add an account (cash, bank, wallet) to start tracking." action={<Link to="/accounts" className="inline-flex min-h-10 items-center justify-center rounded-md bg-brand px-4 text-sm font-medium text-brand-foreground hover:opacity-90">Add account</Link>} /></Card>}
       <Card className="bg-brand p-5 text-brand-foreground">
         <p className="text-sm opacity-80">Total balance</p>
         <p className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl"><Money value={d.balance.total} currency={c} /></p>

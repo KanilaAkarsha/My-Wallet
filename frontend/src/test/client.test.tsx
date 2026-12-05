@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Money, Progress } from '@/components/ui/primitives';
@@ -9,6 +10,7 @@ import { ForgotPage, GoogleDonePage, LoginPage, RegisterPage } from '@/pages/aut
 import { useUI } from '@/store/ui';
 import { createRecoveryKeyMaterial, createVaultKeyMaterial, decryptVaultPayload, encryptVaultPayload, rewrapForPassword, unlockWithPassword, unlockWithRecoveryKey } from '@/lib/vaultCrypto';
 import { api, setCsrf } from '@/lib/api';
+import { AccountsPage } from '@/pages/Accounts';
 
 describe('CSRF token rotation', () => {
   it('uses the replacement token returned after password-change session rotation', async () => {
@@ -144,6 +146,33 @@ describe('Google sign-in button', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(calls.filter((url) => url.endsWith('/auth/csrf'))).toHaveLength(1);
     expect(calls.filter((url) => url.endsWith('/auth/me'))).toHaveLength(1);
+  });
+});
+
+describe('account creation', () => {
+  it('opens the form and submits a valid account from the Accounts page', async () => {
+    const calls: Array<{ method: string; body: string | undefined }> = [];
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      calls.push({ method, body: typeof init?.body === 'string' ? init.body : undefined });
+      if (method === 'POST') {
+        return new Response(JSON.stringify({ id: 'account-1', name: 'Daily bank', type: 'bank', currency: 'LKR', balance: '0.00', status: 'active' }), { status: 201 });
+      }
+      return new Response(JSON.stringify({ accounts: [], totals: [] }), { status: 200 });
+    }) as typeof fetch;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter><AccountsPage /></MemoryRouter></QueryClientProvider>);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add account' }));
+    expect(await screen.findByRole('dialog', { name: 'Add account' })).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText('e.g. Commercial Bank'), 'Daily bank');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
+    expect(screen.queryByRole('dialog', { name: 'Add account' })).not.toBeInTheDocument();
+    const post = calls.find((call) => call.method === 'POST');
+    expect(post).toBeDefined();
+    expect(JSON.parse(post!.body!)).toMatchObject({ name: 'Daily bank', type: 'bank', openingBalance: '0' });
+    client.clear();
   });
 });
 

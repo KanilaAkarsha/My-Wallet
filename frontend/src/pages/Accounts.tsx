@@ -37,8 +37,8 @@ export function AccountsPage() {
   const accounts = data?.accounts ?? [];
   return (
     <div>
-      <PageHeader title="Accounts" sub="Balances are computed from your transaction history." action={<Button onClick={() => setOpen(true)}>Add account</Button>} />
-      {error ? <ErrorBox error={error} retry={() => void refetch()} /> : isLoading ? <Skeleton className="h-40" /> : accounts.length === 0 ? <Card><Empty title="No accounts yet" hint="Add cash, a bank account or an e-wallet." action={<Button onClick={() => setOpen(true)}>Add account</Button>} /></Card> : (
+      <PageHeader title="Accounts" sub="Balances are computed from your transaction history." action={<Button type="button" onClick={() => setOpen(true)}>Add account</Button>} />
+      {error ? <ErrorBox error={error} retry={() => void refetch()} /> : isLoading ? <Skeleton className="h-40" /> : accounts.length === 0 ? <Card><Empty title="No accounts yet" hint="Add cash, a bank account or an e-wallet." action={<Button type="button" onClick={() => setOpen(true)}>Add account</Button>} /></Card> : (
         <>
           <div className="mb-4 flex flex-wrap gap-3">{data?.totals.map((t) => <Card key={t.currency} className="px-4 py-3"><p className="text-xs text-muted-foreground">Total ({t.currency})</p><Money value={t.total} currency={t.currency} className="text-xl font-semibold" /></Card>)}</div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
