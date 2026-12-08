@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Money, Progress } from '@/components/ui/primitives';
 import { fmtMoney, chartNum } from '@/lib/utils';
@@ -10,7 +10,7 @@ import { ForgotPage, GoogleDonePage, LoginPage, RegisterPage } from '@/pages/aut
 import { useUI } from '@/store/ui';
 import { createRecoveryKeyMaterial, createVaultKeyMaterial, decryptVaultPayload, encryptVaultPayload, rewrapForPassword, unlockWithPassword, unlockWithRecoveryKey } from '@/lib/vaultCrypto';
 import { api, setCsrf } from '@/lib/api';
-import { AccountsPage } from '@/pages/Accounts';
+import { AccountDetail, AccountsPage } from '@/pages/Accounts';
 
 describe('CSRF token rotation', () => {
   it('uses the replacement token returned after password-change session rotation', async () => {
@@ -186,6 +186,7 @@ describe('account creation', () => {
     expect(await screen.findByRole('heading', { name: 'Add account' })).toBeInTheDocument();
     expect(screen.getByRole('combobox')).toHaveTextContent('Bank account');
     await user.type(screen.getByPlaceholderText('e.g. Commercial Bank'), 'Daily bank');
+    await user.type(screen.getByRole('textbox', { name: /Description/ }), 'Everyday spending');
     await user.click(screen.getByRole('combobox'));
     await user.click(await screen.findByRole('option', { name: 'Cash in hand' }));
     expect(screen.getByRole('combobox')).toHaveTextContent('Cash in hand');
@@ -194,7 +195,33 @@ describe('account creation', () => {
     expect(screen.queryByRole('heading', { name: 'Add account' })).not.toBeInTheDocument();
     const post = calls.find((call) => call.method === 'POST');
     expect(post).toBeDefined();
-    expect(JSON.parse(post!.body!)).toMatchObject({ name: 'Daily bank', type: 'cash', openingBalance: '0' });
+    expect(JSON.parse(post!.body!)).toMatchObject({ name: 'Daily bank', type: 'cash', openingBalance: '0', notes: 'Everyday spending' });
+    client.clear();
+  });
+
+  it('updates account details and description after creation', async () => {
+    const calls: Array<{ method: string; url: string; body: string | undefined }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      const url = String(input);
+      calls.push({ method, url, body: typeof init?.body === 'string' ? init.body : undefined });
+      if (url.endsWith('/accounts/account-1')) {
+        return new Response(JSON.stringify({ id: 'account-1', name: 'Old name', type: 'bank', currency: 'LKR', balance: '0.00', openingBalance: '0.00', notes: null, status: 'active' }), { status: 200 });
+      }
+      if (url.includes('/transactions')) return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/accounts/account-1']}><Routes><Route path="/accounts/:id" element={<AccountDetail />} /></Routes></MemoryRouter></QueryClientProvider>);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Edit account' }));
+    await user.clear(screen.getByRole('textbox', { name: 'Name' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Updated name');
+    await user.type(screen.getByRole('textbox', { name: /Description/ }), 'Updated note');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(calls.some((call) => call.method === 'PATCH')).toBe(true));
+    const patch = calls.find((call) => call.method === 'PATCH');
+    expect(JSON.parse(patch!.body!)).toMatchObject({ name: 'Updated name', type: 'bank', notes: 'Updated note' });
     client.clear();
   });
 });

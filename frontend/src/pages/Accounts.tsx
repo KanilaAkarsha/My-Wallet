@@ -1,10 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { useGet, useSend } from '@/components/ui/hooks';
-import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Money, PageHeader, Select, Skeleton } from '@/components/ui/primitives';
+import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Modal, Money, PageHeader, Select, Skeleton, Textarea } from '@/components/ui/primitives';
 import { fmtDate } from '@/lib/utils';
 import { TxRow } from './Transactions';
 
@@ -27,7 +27,12 @@ const ACCOUNT_TYPES = {
   other: [['other', 'Other account']],
 } as const;
 const typeLabel = (type: string) => Object.values(ACCOUNT_TYPES).flat().find(([value]) => value === type)?.[1] ?? type;
-const schema = z.object({ name: z.string().trim().min(1, 'Name required').max(80), type: z.enum(['cash', 'bank', 'savings', 'current', 'ewallet', 'investment', 'brokerage', 'fixed_deposit', 'retirement', 'crypto', 'real_estate', 'other']), openingBalance: z.string().regex(/^-?\d{1,15}(\.\d{1,2})?$/, 'e.g. 5000 or 5000.50') });
+const detailsSchema = z.object({
+  name: z.string().trim().min(1, 'Name required').max(80),
+  type: z.enum(['cash', 'bank', 'savings', 'current', 'ewallet', 'investment', 'brokerage', 'fixed_deposit', 'retirement', 'crypto', 'real_estate', 'other']),
+  notes: z.string().trim().max(500).optional(),
+});
+const schema = detailsSchema.extend({ openingBalance: z.string().regex(/^-?\d{1,15}(\.\d{1,2})?$/, 'e.g. 5000 or 5000.50') });
 
 export function AccountsPage() {
   const { data, isLoading, error, refetch } = useGet<{ accounts: any[]; totals: any[] }>(['accounts'], '/accounts');
@@ -49,6 +54,7 @@ export function AccountsPage() {
             <optgroup label="Other">{ACCOUNT_TYPES.other.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
           </Select></Field>
           <Field label="Opening balance" hint="Your balance today. History you add later is included on top." error={f.formState.errors.openingBalance?.message}><Input inputMode="decimal" {...f.register('openingBalance')} /></Field>
+          <Field label="Description (optional)" hint="A short note to help you identify this account." error={f.formState.errors.notes?.message}><Textarea rows={2} {...f.register('notes')} /></Field>
           {create.error && <ErrorBox error={create.error} />}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" loading={create.isPending}>Create account</Button>
@@ -64,6 +70,7 @@ export function AccountsPage() {
               <Link key={a.id} to={`/accounts/${a.id}`}>
                 <Card className="p-4 transition-shadow hover:shadow-md">
                   <div className="flex items-center justify-between"><span className="font-medium">{a.name}</span><Badge tone={a.status === 'active' ? 'neutral' : 'warn'}>{a.status === 'active' ? typeLabel(a.type) : a.status}</Badge></div>
+                  {a.notes && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{a.notes}</p>}
                   <Money value={a.balance} currency={a.currency} className="mt-3 block text-2xl font-semibold" />
                 </Card>
               </Link>
@@ -77,9 +84,13 @@ export function AccountsPage() {
 
 export function AccountDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { data: a, error } = useGet<any>(['account'], `/accounts/${id}`);
   const txs = useGet<{ items: any[] }>(['transactions', 'acct'], '/transactions', { accountId: id, limit: 15 });
   const archive = useSend('POST', `/accounts/${id}/${a?.status === 'archived' ? 'unarchive' : 'archive'}`);
+  const [editOpen, setEditOpen] = useState(false);
+  const editForm = useForm<z.infer<typeof detailsSchema>>({ resolver: zodResolver(detailsSchema), defaultValues: { name: '', type: 'bank', notes: '' } });
+  const update = useSend('PATCH', `/accounts/${id}`, { onSuccess: () => setEditOpen(false) });
   const [stmt, setStmt] = useState('');
   const [res, setRes] = useState<any>(null);
   const reconcile = useSend<any, { statementBalance: string }>('POST', `/accounts/${id}/reconcile`, { onSuccess: setRes });
@@ -87,8 +98,21 @@ export function AccountDetail() {
   if (!a) return <Skeleton className="h-64" />;
   return (
     <div className="space-y-4">
-      <PageHeader title={a.name} sub={`${typeLabel(a.type)} · ${a.currency}`} action={<Button variant="outline" onClick={() => archive.mutate({})} loading={archive.isPending}>{a.status === 'archived' ? 'Unarchive' : 'Archive'}</Button>} />
-      <Card className="p-5"><p className="text-sm text-muted-foreground">Current balance</p><Money value={a.balance} currency={a.currency} className="text-3xl font-semibold" /><p className="mt-1 text-xs text-muted-foreground">Opening {a.openingBalance} · last reconciled {fmtDate(a.lastReconciledAt)}</p></Card>
+      <PageHeader title={a.name} sub={`${typeLabel(a.type)} · ${a.currency}`} action={<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => navigate('/transfers')}>Transfer</Button><Button variant="outline" onClick={() => { editForm.reset({ name: a.name, type: a.type, notes: a.notes ?? '' }); setEditOpen(true); }}>Edit account</Button><Button variant="outline" onClick={() => archive.mutate({})} loading={archive.isPending}>{a.status === 'archived' ? 'Unarchive' : 'Archive'}</Button></div>} />
+      <Card className="p-5"><p className="text-sm text-muted-foreground">Current balance</p><Money value={a.balance} currency={a.currency} className="text-3xl font-semibold" /><p className="mt-1 text-xs text-muted-foreground">Opening {a.openingBalance} · last reconciled {fmtDate(a.lastReconciledAt)}</p>{a.notes?.trim() && <p className="mt-3 text-sm text-muted-foreground">{a.notes}</p>}</Card>
+      <Modal open={editOpen} onOpenChange={setEditOpen} title="Edit account">
+        <form onSubmit={editForm.handleSubmit((v) => update.mutate({ ...v, notes: v.notes || null }))} className="space-y-4" noValidate>
+          <Field label="Name" error={editForm.formState.errors.name?.message}><Input {...editForm.register('name')} /></Field>
+          <Field label="Type" error={editForm.formState.errors.type?.message}><Select {...editForm.register('type')}>
+            <optgroup label="Everyday accounts">{ACCOUNT_TYPES.everyday.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
+            <optgroup label="Investments">{ACCOUNT_TYPES.investments.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
+            <optgroup label="Other">{ACCOUNT_TYPES.other.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
+          </Select></Field>
+          <Field label="Description (optional)" hint="A short note to help you identify this account." error={editForm.formState.errors.notes?.message}><Textarea rows={2} {...editForm.register('notes')} /></Field>
+          {update.error && <ErrorBox error={update.error} />}
+          <div className="flex gap-2"><Button type="submit" loading={update.isPending}>Save changes</Button><Button type="button" variant="outline" onClick={() => setEditOpen(false)} disabled={update.isPending}>Cancel</Button></div>
+        </form>
+      </Modal>
       <Card className="space-y-3 p-5">
         <h2 className="text-sm font-semibold">Reconcile with your statement</h2>
         <div className="flex gap-2"><Input inputMode="decimal" placeholder="Statement balance" value={stmt} onChange={(e) => setStmt(e.target.value)} aria-label="Statement balance" /><Button variant="outline" onClick={() => reconcile.mutate({ statementBalance: stmt })} loading={reconcile.isPending} disabled={!stmt}>Check</Button></div>

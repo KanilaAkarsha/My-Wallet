@@ -19,11 +19,11 @@ const createBody = z
     type: z.enum(ACCOUNT_TYPES),
     currency: currencyCode.optional(),
     openingBalance: signedDecimal.default('0'),
-    notes: z.string().max(500).optional(),
+    notes: z.string().trim().max(500).optional(),
     hidden: z.boolean().optional(),
   })
   .strict();
-const updateBody = z.object({ name: z.string().trim().min(1).max(80), notes: z.string().max(500).nullable(), hidden: z.boolean(), type: z.enum(ACCOUNT_TYPES) }).partial().strict();
+const updateBody = z.object({ name: z.string().trim().min(1).max(80), notes: z.string().trim().max(500).nullable(), hidden: z.boolean(), type: z.enum(ACCOUNT_TYPES) }).partial().strict();
 
 export const dto = (a: any, balanceMinor?: bigint) => ({
   id: String(a._id),
@@ -78,7 +78,12 @@ accountsRouter.patch('/:id', validate({ params: idParams, body: updateBody }), h
   const { userId } = authed(req);
   const a = await findOwned(Account, userId, req.params.id, 'Account', { deletedAt: null });
   Object.assign(a, req.body);
-  await a.save();
+  try {
+    await a.save();
+  } catch (e) {
+    if ((e as { code?: number }).code === 11000) throw conflict('You already have an account with this name');
+    throw e;
+  }
   res.json(dto(a, await accountBalance(userId, a)));
 }));
 
