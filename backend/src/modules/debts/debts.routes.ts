@@ -6,8 +6,9 @@ import { authed, requireAuth } from '../../middleware/auth.js';
 import { idempotent } from '../../middleware/idempotency.js';
 import { validate } from '../../middleware/validate.js';
 import { accrueSimpleInterest, allocateDebtPayment } from '../../services/finance/debt.js';
+import { nextOccurrenceAfter } from '../../services/recurrence.js';
 import { MoneyError } from '../../services/finance/money.js';
-import { userProfile } from '../../services/ledger.service.js';
+import { accountBalance, userProfile } from '../../services/ledger.service.js';
 import { badRequest, conflict, notFound } from '../../shared/errors.js';
 import { decimal, h, idParams, isoDate, money, objectId, toMinor } from '../../shared/http.js';
 import { findOwned } from '../../shared/ownership.js';
@@ -23,9 +24,14 @@ const create = z.object({
   paymentFrequency: z.enum(['weekly', 'monthly', 'quarterly', 'yearly', 'one_time']).default('monthly'),
   startDate: isoDate.default(() => new Date()),
   dueDate: isoDate.optional(),
+  creditCardAccountId: objectId.optional(),
   accountId: objectId.optional(), // where borrowed money landed / lent money came from
   currency: z.string().length(3).optional(),
-}).strict();
+}).strict().superRefine((body, ctx) => {
+  if (body.kind === 'installment' && !body.dueDate) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['dueDate'], message: 'A due date is required for installment reminders' });
+  }
+});
 const payBody = z.object({ amount: decimal, accountId: objectId, date: isoDate.default(() => new Date()) }).strict();
 
 const bps = (pct: string) => Math.round(Number(pct) * 100);
@@ -54,7 +60,7 @@ function dto(d: any, payments?: any[]) {
     id: String(d._id), kind: d.kind, direction: isReceivable(d.kind) ? 'receivable' : 'liability', counterparty: d.counterparty, currency: d.currency,
     originalPrincipal: money(orig, d.currency), outstandingPrincipal: money(out, d.currency), accruedInterest: money(accrued, d.currency), totalOwed: money(out + accrued, d.currency),
     interestRatePercent: (d.interestRateBps / 100).toFixed(2), interestMethod: d.interestMethod, paymentFrequency: d.paymentFrequency,
-    startDate: d.startDate, dueDate: d.dueDate ?? null, status: d.status,
+    startDate: d.startDate, dueDate: d.dueDate ?? null, creditCardAccountId: d.creditCardAccountId ? String(d.creditCardAccountId) : null, status: d.status,
     repaidPercent: orig > 0n ? Number(((orig - out) * 100n) / orig) : 0,
     ...(payments ? { payments: payments.map((p) => ({ id: String(p._id), date: p.date, total: money(BigInt(p.totalMinor), p.currency), principal: money(BigInt(p.principalMinor), p.currency), interest: money(BigInt(p.interestMinor), p.currency) })) } : {}),
   };
@@ -88,7 +94,17 @@ debtsRouter.post('/', idempotent(), validate({ body: create }), h(async (req, re
   if (principal <= 0n) throw badRequest('Principal must be greater than zero');
   if (b.interestMethod === 'none' && bps(b.interestRatePercent) > 0) throw badRequest('Choose an interest method or set the rate to 0');
   const out = await withTransaction(async (session) => {
-    const [debt] = await Debt.create([{ userId, kind: b.kind, counterparty: b.counterparty, currency, originalPrincipalMinor: principal, outstandingPrincipalMinor: principal, interestRateBps: bps(b.interestRatePercent), interestMethod: b.interestMethod, paymentFrequency: b.paymentFrequency, startDate: b.startDate, dueDate: b.dueDate, interestAccruedThrough: b.startDate }], { session });
+    if (b.creditCardAccountId && b.kind !== 'installment') throw badRequest('Link a credit card only to an installment plan');
+    let card: any;
+    if (b.creditCardAccountId) {
+      card = await Account.findOne({ _id: b.creditCardAccountId, userId, deletedAt: null, status: 'active', type: 'credit_card' }).session(session);
+      if (!card) throw notFound('Credit card account');
+      if (card.currency !== currency) throw badRequest('Credit card currency must match the installment currency');
+    }
+    const [debt] = await Debt.create([{ userId, kind: b.kind, counterparty: b.counterparty, currency, originalPrincipalMinor: principal, outstandingPrincipalMinor: principal, interestRateBps: bps(b.interestRatePercent), interestMethod: b.interestMethod, paymentFrequency: b.paymentFrequency, startDate: b.startDate, dueDate: b.dueDate, creditCardAccountId: card?._id, interestAccruedThrough: b.startDate }], { session });
+    if (card) {
+      await Transaction.create([{ userId, accountId: card._id, type: 'adjustment', direction: 'out', status: 'posted', title: `Installment purchase: ${b.counterparty}`.slice(0, 120), amountMinor: principal, currency, transactionDate: b.startDate, debtId: debt!._id, idempotencyKey: `debt:${debt!._id}:installment` }], { session });
+    }
     if (b.accountId && b.kind !== 'credit_card') {
       const a: any = await Account.findOne({ _id: b.accountId, userId, deletedAt: null, status: 'active' }).session(session);
       if (!a) throw notFound('Account');
@@ -143,6 +159,9 @@ debtsRouter.post('/:id/payments', idempotent({ required: true }), validate({ par
     const acc: any = await Account.findOne({ _id: b.accountId, userId, deletedAt: null, status: 'active' }).session(session);
     if (!acc) throw notFound('Account');
     if (acc.currency !== d.currency) throw badRequest('Account currency must match the debt currency');
+    const card: any = d.creditCardAccountId ? await Account.findOne({ _id: d.creditCardAccountId, userId, deletedAt: null, status: 'active', type: 'credit_card' }).session(session) : null;
+    if (d.creditCardAccountId && !card) throw notFound('Credit card account');
+    if (card && (String(card._id) === String(acc._id) || card.currency !== acc.currency)) throw badRequest('Choose a different payment account in the same currency');
     accrueInto(d, b.date);
     let alloc;
     try {
@@ -151,20 +170,34 @@ debtsRouter.post('/:id/payments', idempotent({ required: true }), validate({ par
       if (e instanceof MoneyError) throw badRequest(e.message);
       throw e;
     }
+    if (card && await accountBalance(userId, acc, session) < alloc.interestMinor + alloc.principalMinor) {
+      throw badRequest('Insufficient funds in payment account');
+    }
     const rec = isReceivable(d.kind);
     const base = { userId, accountId: acc._id, status: 'posted', currency: d.currency, transactionDate: b.date, debtId: d._id };
     let interestTxId;
     if (alloc.interestMinor > 0n) {
-      const [t] = await Transaction.create([{ ...base, type: rec ? 'income' : 'loan_interest', title: `${rec ? 'Interest received from' : 'Loan interest to'} ${d.counterparty}`.slice(0, 120), amountMinor: alloc.interestMinor, idempotencyKey: `${key}:int` }], { session });
+      const interestTitle = rec ? 'Interest received from' : card ? 'Installment interest: ' : 'Loan interest to';
+      const [t] = await Transaction.create([{ ...base, accountId: card?._id ?? acc._id, type: rec ? 'income' : 'loan_interest', title: `${interestTitle} ${d.counterparty}`.slice(0, 120), amountMinor: alloc.interestMinor, idempotencyKey: `${key}:int` }], { session });
       interestTxId = t!._id;
     }
-    if (alloc.principalMinor > 0n) {
+    if (card) {
+      const paid = alloc.interestMinor + alloc.principalMinor;
+      const groupId = `installment:${key}`;
+      await Transaction.create([
+        { userId, accountId: acc._id, type: 'transfer', direction: 'out', status: 'posted', title: `Installment payment: ${d.counterparty}`.slice(0, 120), amountMinor: paid, currency: d.currency, transactionDate: b.date, transferGroupId: groupId, debtId: d._id, idempotencyKey: `${key}:out` },
+        { userId, accountId: card._id, type: 'transfer', direction: 'in', status: 'posted', title: `Installment payment: ${d.counterparty}`.slice(0, 120), amountMinor: paid, currency: d.currency, transactionDate: b.date, transferGroupId: groupId, debtId: d._id, idempotencyKey: `${key}:in` },
+      ], { session, ordered: true });
+    } else if (alloc.principalMinor > 0n) {
       await Transaction.create([{ ...base, type: 'adjustment', direction: rec ? 'in' : 'out', title: `${rec ? 'Repayment received from' : 'Loan repayment to'} ${d.counterparty}`.slice(0, 120), amountMinor: alloc.principalMinor, idempotencyKey: `${key}:pri` }], { session });
     }
     const [pay] = await DebtPayment.create([{ userId, debtId: d._id, accountId: acc._id, date: b.date, totalMinor: alloc.interestMinor + alloc.principalMinor, principalMinor: alloc.principalMinor, interestMinor: alloc.interestMinor, currency: d.currency, interestTransactionId: interestTxId, idempotencyKey: key }], { session });
     d.outstandingPrincipalMinor = alloc.newOutstandingPrincipalMinor;
     d.accruedInterestMinor = alloc.newAccruedInterestMinor;
     if (alloc.newOutstandingPrincipalMinor === 0n && alloc.newAccruedInterestMinor === 0n) d.status = 'paid_off';
+    else if (d.dueDate && d.paymentFrequency !== 'one_time') {
+      d.dueDate = nextOccurrenceAfter({ frequency: d.paymentFrequency, startDate: d.dueDate }, b.date) ?? undefined;
+    }
     await d.save({ session });
     return { payment: pay!, debt: d };
   }).catch((e) => {

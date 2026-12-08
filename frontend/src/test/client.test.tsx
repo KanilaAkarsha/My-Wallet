@@ -11,6 +11,8 @@ import { useUI } from '@/store/ui';
 import { createRecoveryKeyMaterial, createVaultKeyMaterial, decryptVaultPayload, encryptVaultPayload, rewrapForPassword, unlockWithPassword, unlockWithRecoveryKey } from '@/lib/vaultCrypto';
 import { api, setCsrf } from '@/lib/api';
 import { AccountDetail, AccountsPage } from '@/pages/Accounts';
+import { DebtsPage } from '@/pages/Planning';
+import { BillsPage } from '@/pages/Schedules';
 
 describe('CSRF token rotation', () => {
   it('uses the replacement token returned after password-change session rotation', async () => {
@@ -239,11 +241,58 @@ describe('account creation', () => {
     await user.click(screen.getByRole('combobox'));
     await user.click(await screen.findByRole('option', { name: 'Credit card' }));
     await user.type(screen.getByRole('textbox', { name: 'Credit limit' }), '5000');
-    const balance = screen.getByRole('textbox', { name: /Current balance/ });
-    await user.clear(balance);
-    await user.type(balance, '-250');
+    expect(screen.queryByRole('textbox', { name: /Opening balance|Current balance/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Create account' }));
-    await waitFor(() => expect(postBody).toMatchObject({ name: 'Travel card', type: 'credit_card', creditLimit: '5000', openingBalance: '-250' }));
+    await waitFor(() => expect(postBody).toMatchObject({ name: 'Travel card', type: 'credit_card', creditLimit: '5000' }));
+    expect(postBody).not.toHaveProperty('openingBalance');
+    client.clear();
+  });
+
+  it('creates a card installment with a due date and linked card', async () => {
+    let postBody: Record<string, unknown> | undefined;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === 'POST' && typeof init.body === 'string') postBody = JSON.parse(init.body);
+      if (url.endsWith('/debts')) return new Response(JSON.stringify({ debts: [] }), { status: 200 });
+      if (url.endsWith('/accounts')) return new Response(JSON.stringify({ accounts: [{ id: 'card-1', name: 'Travel card', type: 'credit_card', currency: 'LKR', status: 'active' }] }), { status: 200 });
+      return new Response(JSON.stringify({ debts: [] }), { status: 200 });
+    }) as typeof fetch;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter><DebtsPage /></MemoryRouter></QueryClientProvider>);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add debt' }));
+    await user.click(screen.getByRole('combobox', { name: 'Debt type' }));
+    await user.click(await screen.findByRole('option', { name: 'Installment plan' }));
+    await user.type(screen.getByRole('textbox', { name: 'Person / lender' }), 'Laptop purchase');
+    await user.type(screen.getByRole('textbox', { name: 'Amount' }), '1200');
+    await user.type(screen.getByLabelText('Next payment due'), '2026-12-20');
+    await user.click(screen.getByRole('combobox', { name: 'Installment credit card' }));
+    await user.click(await screen.findByRole('option', { name: /Travel card/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(postBody).toMatchObject({ kind: 'installment', counterparty: 'Laptop purchase', principal: '1200', creditCardAccountId: 'card-1', paymentFrequency: 'monthly' }));
+    expect(postBody?.dueDate).toContain('2026-12-20');
+    client.clear();
+  });
+
+  it('creates a reminder for a credit card bill', async () => {
+    let postBody: Record<string, unknown> | undefined;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === 'POST' && typeof init.body === 'string') postBody = JSON.parse(init.body);
+      if (url.endsWith('/bills')) return new Response(JSON.stringify({ bills: [] }), { status: 200 });
+      if (url.endsWith('/accounts')) return new Response(JSON.stringify({ accounts: [{ id: 'card-1', name: 'Travel card', type: 'credit_card', currency: 'LKR', status: 'active' }] }), { status: 200 });
+      return new Response(JSON.stringify({ bills: [] }), { status: 200 });
+    }) as typeof fetch;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter><BillsPage /></MemoryRouter></QueryClientProvider>);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add bill' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Travel card statement');
+    await user.type(screen.getByRole('textbox', { name: 'Expected amount' }), '400');
+    await user.click(screen.getByRole('combobox', { name: 'Credit card bill account' }));
+    await user.click(await screen.findByRole('option', { name: /Travel card/ }));
+    await user.click(screen.getByRole('button', { name: 'Save bill' }));
+    await waitFor(() => expect(postBody).toMatchObject({ name: 'Travel card statement', expectedAmount: '400', creditCardAccountId: 'card-1', reminderDaysBefore: [3] }));
     client.clear();
   });
 });

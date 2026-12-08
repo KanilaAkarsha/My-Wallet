@@ -22,6 +22,7 @@ const billSchema = new Schema<any>(
     currency: currencyField(),
     categoryId: ref('Category'),
     accountId: ref('Account'),
+    creditCardAccountId: ref('Account'),
     recurrence,
     nextDueDate: { type: Date, required: true },
     reminderDaysBefore: { type: [Number], default: [3, 1] },

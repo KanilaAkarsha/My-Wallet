@@ -54,7 +54,7 @@ export function AccountsPage() {
       <PageHeader title="Accounts" sub="Balances are computed from your transaction history." action={<Button type="button" aria-expanded={open} aria-controls="account-create-form" onClick={() => setOpen((value) => !value)}>{open ? 'Close form' : 'Add account'}</Button>} />
       {open && <Card id="account-create-form" className="mb-4 space-y-4 p-5">
         <h2 className="font-semibold">Add account</h2>
-        <form onSubmit={f.handleSubmit(({ creditLimit, ...v }) => create.mutate({ ...v, ...(v.type === 'credit_card' ? { creditLimit } : {}) } as any))} className="space-y-4" noValidate>
+        <form onSubmit={f.handleSubmit(({ creditLimit, openingBalance, ...v }) => create.mutate({ ...v, ...(v.type === 'credit_card' ? { creditLimit } : { openingBalance }) } as any))} className="space-y-4" noValidate>
           <Field label="Name" error={f.formState.errors.name?.message}><Input {...f.register('name')} placeholder="e.g. Commercial Bank" /></Field>
           <Field label="Type" error={f.formState.errors.type?.message}><Select defaultValue="bank" {...f.register('type')}>
             <optgroup label="Everyday accounts">{ACCOUNT_TYPES.everyday.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
@@ -62,7 +62,7 @@ export function AccountsPage() {
             <optgroup label="Other">{ACCOUNT_TYPES.other.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
           </Select></Field>
           {f.watch('type') === 'credit_card' && <Field label="Credit limit" error={f.formState.errors.creditLimit?.message}><Input inputMode="decimal" {...f.register('creditLimit')} /></Field>}
-          <Field label={f.watch('type') === 'credit_card' ? 'Current balance' : 'Opening balance'} hint={f.watch('type') === 'credit_card' ? 'Enter a negative balance if you already owe money. Card purchases are recorded as expenses.' : 'Your balance today. History you add later is included on top.'} error={f.formState.errors.openingBalance?.message}><Input inputMode="decimal" {...f.register('openingBalance')} /></Field>
+          {f.watch('type') !== 'credit_card' && <Field label="Opening balance" hint="Your balance today. History you add later is included on top." error={f.formState.errors.openingBalance?.message}><Input inputMode="decimal" {...f.register('openingBalance')} /></Field>}
           <Field label="Description (optional)" hint="A short note to help you identify this account." error={f.formState.errors.notes?.message}><Textarea rows={2} {...f.register('notes')} /></Field>
           {create.error && <ErrorBox error={create.error} />}
           <div className="flex flex-wrap gap-2">

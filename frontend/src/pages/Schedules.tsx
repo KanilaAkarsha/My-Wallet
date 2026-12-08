@@ -14,14 +14,14 @@ const FREQ = ['weekly', 'monthly', 'quarterly', 'yearly'];
 function useAccounts() { return (useGet<{ accounts: any[] }>(['accounts'], '/accounts').data?.accounts ?? []).filter((a) => a.status === 'active'); }
 
 /* ---------- Bills ---------- */
-const billSchema = z.object({ name: z.string().trim().min(1, 'Required'), expectedAmount: amount, frequency: z.string(), firstDueDate: z.string().min(1) });
+const billSchema = z.object({ name: z.string().trim().min(1, 'Required'), expectedAmount: amount, frequency: z.string(), firstDueDate: z.string().min(1), creditCardAccountId: z.string().optional(), reminderDaysBefore: z.enum(['0', '1', '3', '7']) });
 export function BillsPage() {
   const [open, setOpen] = useState(false);
   const [payFor, setPayFor] = useState<any>(null);
   const [acct, setAcct] = useState('');
   const accounts = useAccounts();
   const { data, isLoading, error } = useGet<{ bills: any[] }>(['bills'], '/bills');
-  const f = useForm<z.infer<typeof billSchema>>({ resolver: zodResolver(billSchema), defaultValues: { frequency: 'monthly', firstDueDate: toInputDate() } });
+  const f = useForm<z.infer<typeof billSchema>>({ resolver: zodResolver(billSchema), defaultValues: { frequency: 'monthly', firstDueDate: toInputDate(), creditCardAccountId: '', reminderDaysBefore: '3' } });
   const create = useSend('POST', '/bills', { onSuccess: () => { setOpen(false); f.reset(); } });
   const pay = useSend('POST', payFor ? `/bills/${payFor.id}/pay` : '/bills', { idempotent: true, onSuccess: () => setPayFor(null) });
   const tone = (s: string) => (s === 'overdue' ? 'bad' : s === 'due_soon' ? 'warn' : 'neutral');
@@ -31,23 +31,25 @@ export function BillsPage() {
       {error ? <PlanGate error={error} /> : isLoading ? <Skeleton className="h-32" /> : !data?.bills.length ? <Card><Empty title="No bills yet" hint="Track rent, utilities and other due dates." /></Card> : (
         <Card><ul className="divide-y">{data.bills.map((b) => (
           <li key={b.id} className="flex flex-wrap items-center gap-3 p-4 text-sm">
-            <div className="min-w-0 flex-1"><p className="font-medium">{b.name}</p><p className="text-xs text-muted-foreground">Due {fmtDate(b.nextDueDate)} · {b.recurrence.frequency}</p></div>
+            <div className="min-w-0 flex-1"><p className="font-medium">{b.name}</p><p className="text-xs text-muted-foreground">Due {fmtDate(b.nextDueDate)} · {b.recurrence.frequency}{b.creditCardAccountId ? ` · card payment to ${accounts.find((a) => a.id === b.creditCardAccountId)?.name ?? 'credit card'}` : ''}</p></div>
             <Badge tone={tone(b.paymentStatus) as any}>{b.paymentStatus.replace('_', ' ')}</Badge>
             <Money value={b.expectedAmount} currency={b.currency} className="font-medium" />
-            <Button size="sm" variant="outline" onClick={() => { setPayFor(b); setAcct(b.accountId ?? ''); }}>Mark paid</Button>
+            <Button size="sm" variant="outline" onClick={() => { setPayFor(b); setAcct(b.accountId ?? ''); }}>{b.creditCardAccountId ? 'Pay card bill' : 'Mark paid'}</Button>
           </li>))}</ul></Card>)}
       <Modal open={open} onOpenChange={setOpen} title="Add bill">
-        <form onSubmit={f.handleSubmit((v) => create.mutate({ name: v.name, expectedAmount: v.expectedAmount, firstDueDate: iso(v.firstDueDate), recurrence: { frequency: v.frequency } } as any))} className="space-y-4" noValidate>
+        <form onSubmit={f.handleSubmit((v) => create.mutate({ name: v.name, expectedAmount: v.expectedAmount, firstDueDate: iso(v.firstDueDate), recurrence: { frequency: v.frequency }, reminderDaysBefore: [Number(v.reminderDaysBefore)], ...(v.creditCardAccountId ? { creditCardAccountId: v.creditCardAccountId } : {}) } as any))} className="space-y-4" noValidate>
           <Field label="Name" error={f.formState.errors.name?.message}><Input {...f.register('name')} /></Field>
           <Field label="Expected amount" error={f.formState.errors.expectedAmount?.message}><Input inputMode="decimal" {...f.register('expectedAmount')} /></Field>
           <Field label="Repeats"><Select {...f.register('frequency')}>{[...FREQ, 'daily'].map((x) => <option key={x}>{x}</option>)}</Select></Field>
           <Field label="First due date"><Input type="date" {...f.register('firstDueDate')} /></Field>
+          <Field label="Remind me"><Select {...f.register('reminderDaysBefore')}><option value="0">On the due date</option><option value="1">1 day before</option><option value="3">3 days before</option><option value="7">7 days before</option></Select></Field>
+          <Field label="Credit card bill (optional)" hint="When marked paid, the amount transfers from your selected account to this card."><Select aria-label="Credit card bill account" {...f.register('creditCardAccountId')}><option value="">Not a card bill</option>{accounts.filter((a) => a.type === 'credit_card').map((a) => <option key={a.id} value={a.id}>{a.name} · {a.currency}</option>)}</Select></Field>
           {create.error && <PlanGate error={create.error} />}
           <Button type="submit" className="w-full" loading={create.isPending}>Save bill</Button>
         </form>
       </Modal>
       <Modal open={!!payFor} onOpenChange={(o) => !o && setPayFor(null)} title={`Pay ${payFor?.name ?? ''}`}>
-        <div className="space-y-4"><Field label="Pay from"><Select value={acct} onChange={(e) => setAcct(e.target.value)}><option value="">Select account…</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
+        <div className="space-y-4"><Field label="Pay from"><Select value={acct} onChange={(e) => setAcct(e.target.value)}><option value="">Select account…</option>{accounts.filter((a) => a.id !== payFor?.creditCardAccountId && a.currency === payFor?.currency).map((a) => <option key={a.id} value={a.id}>{a.name} · {a.currency}</option>)}</Select></Field>
           {pay.error && <PlanGate error={pay.error} />}<Button className="w-full" disabled={!acct} loading={pay.isPending} onClick={() => pay.mutate({ accountId: acct } as any)}>Record payment</Button></div>
       </Modal>
     </div>

@@ -146,12 +146,26 @@ export function GoalDetail() {
 
 /* ---------------- Debts ---------------- */
 const KINDS = [['borrowed', 'Money I borrowed'], ['lent', 'Money I lent'], ['personal_loan', 'Personal loan'], ['credit_card', 'Credit card'], ['student_loan', 'Student loan'], ['installment', 'Installment plan']];
-const debtSchema = z.object({ kind: z.string(), counterparty: z.string().trim().min(1, 'Required'), principal: amount, interestRatePercent: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/, 'e.g. 12.5'), interestMethod: z.string(), accountId: z.string().optional() });
+const debtSchema = z.object({
+  kind: z.string(),
+  counterparty: z.string().trim().min(1, 'Required'),
+  principal: amount,
+  interestRatePercent: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/, 'e.g. 12.5'),
+  interestMethod: z.string(),
+  paymentFrequency: z.enum(['weekly', 'monthly', 'quarterly', 'yearly', 'one_time']),
+  dueDate: z.string().optional(),
+  creditCardAccountId: z.string().optional(),
+  accountId: z.string().optional(),
+}).superRefine((v, ctx) => {
+  if (['credit_card', 'installment'].includes(v.kind) && !v.dueDate) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['dueDate'], message: 'A due date is required for reminders' });
+  }
+});
 export function DebtsPage() {
   const [open, setOpen] = useState(false);
   const { data, isLoading, error } = useGet<any>(['debts'], '/debts');
   const accounts = useGet<{ accounts: any[] }>(['accounts'], '/accounts');
-  const f = useForm<z.infer<typeof debtSchema>>({ resolver: zodResolver(debtSchema), defaultValues: { kind: 'borrowed', interestRatePercent: '0', interestMethod: 'none' } });
+  const f = useForm<z.infer<typeof debtSchema>>({ resolver: zodResolver(debtSchema), defaultValues: { kind: 'borrowed', interestRatePercent: '0', interestMethod: 'none', paymentFrequency: 'monthly', dueDate: '' } });
   const create = useSend('POST', '/debts', { idempotent: true, onSuccess: () => { setOpen(false); f.reset(); } });
   const rows: any[] = (data?.debts ?? []).filter((d: any) => d.status !== 'archived');
   return (
@@ -163,13 +177,18 @@ export function DebtsPage() {
         ))}</div>
       </ListShell>
       <Modal open={open} onOpenChange={setOpen} title="Add debt or loan">
-        <form onSubmit={f.handleSubmit((v) => create.mutate({ kind: v.kind, counterparty: v.counterparty, principal: v.principal, interestRatePercent: v.interestRatePercent, interestMethod: Number(v.interestRatePercent) > 0 && v.interestMethod === 'none' ? 'simple' : v.interestMethod, ...(v.accountId ? { accountId: v.accountId } : {}) } as any))} className="space-y-4" noValidate>
-          <Field label="Type"><Select {...f.register('kind')}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
+        <form onSubmit={f.handleSubmit((v) => create.mutate({ kind: v.kind, counterparty: v.counterparty, principal: v.principal, interestRatePercent: v.interestRatePercent, interestMethod: Number(v.interestRatePercent) > 0 && v.interestMethod === 'none' ? 'simple' : v.interestMethod, paymentFrequency: v.paymentFrequency, ...(v.dueDate ? { dueDate: iso(v.dueDate) } : {}), ...(v.creditCardAccountId ? { creditCardAccountId: v.creditCardAccountId } : {}), ...(v.kind !== 'installment' && v.accountId ? { accountId: v.accountId } : {}) } as any))} className="space-y-4" noValidate>
+          <Field label="Type"><Select aria-label="Debt type" {...f.register('kind')}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
           <Field label="Person / lender" error={f.formState.errors.counterparty?.message}><Input {...f.register('counterparty')} /></Field>
           <Field label="Amount" error={f.formState.errors.principal?.message}><Input inputMode="decimal" {...f.register('principal')} /></Field>
           <Field label="Interest (% per year)" error={f.formState.errors.interestRatePercent?.message}><Input inputMode="decimal" {...f.register('interestRatePercent')} /></Field>
           <Field label="Interest method"><Select {...f.register('interestMethod')}><option value="none">None</option><option value="simple">Simple</option><option value="reducing_balance">Reducing balance</option></Select></Field>
-          <Field label="Account (optional)" hint="Where borrowed money arrived, or lent money came from. Leave empty to only track it."><Select {...f.register('accountId')}><option value="">Track only</option>{(accounts.data?.accounts ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
+          {['credit_card', 'installment'].includes(f.watch('kind')) && <>
+            <Field label="Next payment due" error={f.formState.errors.dueDate?.message}><Input type="date" {...f.register('dueDate')} /></Field>
+            <Field label="Payment schedule"><Select aria-label="Payment schedule" {...f.register('paymentFrequency')}><option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option><option value="one_time">One time</option></Select></Field>
+          </>}
+          {f.watch('kind') === 'installment' && <Field label="Credit card (optional)" hint="Link this installment to a card to track the purchase and payments in its balance."><Select aria-label="Installment credit card" {...f.register('creditCardAccountId')}><option value="">Track without a card</option>{(accounts.data?.accounts ?? []).filter((a) => a.type === 'credit_card' && a.status === 'active').map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>}
+          {f.watch('kind') !== 'installment' && <Field label="Account (optional)" hint="Where borrowed money arrived, or lent money came from. Leave empty to only track it."><Select {...f.register('accountId')}><option value="">Track only</option>{(accounts.data?.accounts ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>}
           {create.error && <ErrorBox error={create.error} />}
           <Button type="submit" className="w-full" loading={create.isPending}>Save</Button>
         </form>
@@ -190,10 +209,11 @@ export function DebtDetail() {
   if (!d) return <Skeleton className="h-48" />;
   return (
     <div className="space-y-4">
-      <PageHeader title={d.counterparty} sub={`${d.kind.replace('_', ' ')} · ${d.interestRatePercent}% ${d.interestMethod}`} action={d.interestMethod !== 'none' ? <Button variant="outline" onClick={() => accrue.mutate({})} loading={accrue.isPending}>Accrue interest</Button> : undefined} />
+      <PageHeader title={d.counterparty} sub={`${d.kind.replace('_', ' ')} · ${d.interestRatePercent}% ${d.interestMethod}${d.dueDate ? ` · due ${fmtDate(d.dueDate)}` : ''}`} action={d.interestMethod !== 'none' ? <Button variant="outline" onClick={() => accrue.mutate({})} loading={accrue.isPending}>Accrue interest</Button> : undefined} />
+      {d.creditCardAccountId && <p className="text-sm text-muted-foreground">Linked credit card: {(accounts.data?.accounts ?? []).find((a) => a.id === d.creditCardAccountId)?.name ?? 'Credit card'}</p>}
       <Card className="grid grid-cols-1 gap-3 p-4 text-sm sm:grid-cols-3 sm:p-5"><div><p className="text-muted-foreground">Principal</p><Money value={d.outstandingPrincipal} currency={d.currency} className="font-semibold" /></div><div><p className="text-muted-foreground">Interest</p><Money value={d.accruedInterest} currency={d.currency} className="font-semibold" /></div><div><p className="text-muted-foreground">Total</p><Money value={d.totalOwed} currency={d.currency} className="font-semibold" /></div><div className="sm:col-span-3"><Progress value={d.repaidPercent} /></div></Card>
       {d.status === 'active' && <Card className="space-y-3 p-5"><h2 className="text-sm font-semibold">Record a payment</h2><p className="text-xs text-muted-foreground">Interest is paid first; the rest reduces principal.</p>
-        <div className="flex flex-col gap-2 sm:flex-row"><Input inputMode="decimal" placeholder="Amount" value={amt} onChange={(e) => setAmt(e.target.value)} aria-label="Payment amount" /><Select value={acct} onChange={(e) => setAcct(e.target.value)} aria-label="Account"><option value="">Account…</option>{(accounts.data?.accounts ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></div>
+        <div className="flex flex-col gap-2 sm:flex-row"><Input inputMode="decimal" placeholder="Amount" value={amt} onChange={(e) => setAmt(e.target.value)} aria-label="Payment amount" /><Select value={acct} onChange={(e) => setAcct(e.target.value)} aria-label="Account"><option value="">Account…</option>{(accounts.data?.accounts ?? []).filter((a) => a.id !== d.creditCardAccountId).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></div>
         {pay.error && <ErrorBox error={pay.error} />}<Button className="w-full sm:w-auto" disabled={!amt || !acct} loading={pay.isPending} onClick={() => pay.mutate({ amount: amt, accountId: acct, date: iso(toInputDate()) } as any)}>Record payment</Button></Card>}
       <Card><CardHeader title="Payments" />{d.payments?.length ? <ul className="divide-y p-2 text-sm">{d.payments.map((p: any) => <li key={p.id} className="flex justify-between px-2 py-2"><span>{fmtDate(p.date)}</span><span><Money value={p.total} currency={d.currency} /> <span className="text-xs text-muted-foreground">(interest <Money value={p.interest} currency={d.currency} />)</span></span></li>)}</ul> : <Empty title="No payments yet" />}</Card>
     </div>

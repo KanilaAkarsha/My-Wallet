@@ -74,6 +74,7 @@ export async function scanNotifications(userId: string, now = new Date()): Promi
   for (const d of debts) {
     const days = Math.ceil((d.dueDate.getTime() - now.getTime()) / DAY);
     if (days >= 0 && days <= 5) await count(notify(userId, { type: 'debt_due', title: `Payment due ${days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`}: ${d.counterparty}`, link: `/debts/${d._id}`, dedupeKey: `debt:${d._id}:${isoDay(d.dueDate)}` }));
+    else if (days < 0) await count(notify(userId, { type: 'debt_due', title: `Payment overdue: ${d.counterparty}`, link: `/debts/${d._id}`, dedupeKey: `debt:${d._id}:${isoDay(d.dueDate)}:overdue` }));
   }
 
   const budgets: any[] = await Budget.find({ userId, deletedAt: null, status: 'active', startDate: { $lte: now }, endDate: { $gt: now } }).lean();

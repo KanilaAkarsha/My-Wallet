@@ -78,7 +78,8 @@ accountsRouter.post('/', enforceLimit('accounts', Account, { status: 'active' })
   if (!isSupportedCurrency(currency)) throw badRequest('Unsupported currency');
   try {
     const a = await Account.create({
-      userId, name: b.name, type: b.type, currency, openingBalanceMinor: toMinor(b.openingBalance, currency),
+      userId, name: b.name, type: b.type, currency,
+      openingBalanceMinor: b.type === 'credit_card' ? 0n : toMinor(b.openingBalance, currency),
       creditLimitMinor: b.creditLimit === undefined ? undefined : toMinor(b.creditLimit, currency),
       notes: b.notes, hidden: b.hidden ?? false,
     });

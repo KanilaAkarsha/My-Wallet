@@ -50,6 +50,7 @@ const debtSchema = new Schema<any>(
     interestRateBps: { type: Number, min: 0, max: 100000, default: 0 },
     interestMethod: { type: String, enum: ['none', 'simple', 'reducing_balance'], default: 'none' },
     paymentFrequency: { type: String, enum: ['weekly', 'monthly', 'quarterly', 'yearly', 'one_time'], default: 'monthly' },
+    creditCardAccountId: ref('Account'),
     startDate: { type: Date, required: true },
     dueDate: Date,
     interestAccruedThrough: Date,
