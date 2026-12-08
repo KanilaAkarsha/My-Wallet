@@ -2,7 +2,7 @@
 import { Schema, model } from 'mongoose';
 import { baseOptions, currencyField, minorField, ref, softDelete, userRef } from './common.js';
 
-export const ACCOUNT_TYPES = ['cash', 'savings', 'current', 'bank', 'ewallet', 'investment', 'brokerage', 'fixed_deposit', 'retirement', 'crypto', 'real_estate', 'other'] as const;
+export const ACCOUNT_TYPES = ['cash', 'savings', 'current', 'bank', 'ewallet', 'credit_card', 'investment', 'brokerage', 'fixed_deposit', 'retirement', 'crypto', 'real_estate', 'other'] as const;
 
 const accountSchema = new Schema<any>(
   {
@@ -11,6 +11,10 @@ const accountSchema = new Schema<any>(
     type: { type: String, enum: ACCOUNT_TYPES, required: true },
     currency: { ...currencyField(), immutable: true },
     openingBalanceMinor: minorField(),
+    creditLimitMinor: {
+      ...minorField({ required: false, min: 1n }),
+      required: function (this: any) { return this.type === 'credit_card'; },
+    },
     notes: { type: String, maxlength: 500 },
     hidden: { type: Boolean, default: false }, // hide sensitive account info in UI
     status: { type: String, enum: ['active', 'archived'], default: 'active' },

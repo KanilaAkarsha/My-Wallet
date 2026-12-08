@@ -15,6 +15,7 @@ const ACCOUNT_TYPES = {
     ['savings', 'Savings account'],
     ['current', 'Current account'],
     ['ewallet', 'E-wallet'],
+    ['credit_card', 'Credit card'],
   ],
   investments: [
     ['investment', 'Other investment'],
@@ -27,17 +28,24 @@ const ACCOUNT_TYPES = {
   other: [['other', 'Other account']],
 } as const;
 const typeLabel = (type: string) => Object.values(ACCOUNT_TYPES).flat().find(([value]) => value === type)?.[1] ?? type;
-const detailsSchema = z.object({
+const accountFields = z.object({
   name: z.string().trim().min(1, 'Name required').max(80),
-  type: z.enum(['cash', 'bank', 'savings', 'current', 'ewallet', 'investment', 'brokerage', 'fixed_deposit', 'retirement', 'crypto', 'real_estate', 'other']),
+  type: z.enum(['cash', 'bank', 'savings', 'current', 'ewallet', 'credit_card', 'investment', 'brokerage', 'fixed_deposit', 'retirement', 'crypto', 'real_estate', 'other']),
   notes: z.string().trim().max(500).optional(),
+  creditLimit: z.string().regex(/^\d{1,15}(\.\d{1,3})?$/, 'Enter a positive amount').or(z.literal('')).optional(),
 });
-const schema = detailsSchema.extend({ openingBalance: z.string().regex(/^-?\d{1,15}(\.\d{1,2})?$/, 'e.g. 5000 or 5000.50') });
+const validateCreditLimit = (v: z.infer<typeof accountFields>, ctx: z.RefinementCtx) => {
+  if (v.type === 'credit_card' && (!v.creditLimit || Number(v.creditLimit) <= 0)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['creditLimit'], message: 'Enter a credit limit greater than zero' });
+  }
+};
+const detailsSchema = accountFields.superRefine(validateCreditLimit);
+const schema = accountFields.extend({ openingBalance: z.string().regex(/^-?\d{1,15}(\.\d{1,2})?$/, 'e.g. 5000 or 5000.50') }).superRefine(validateCreditLimit);
 
 export function AccountsPage() {
   const { data, isLoading, error, refetch } = useGet<{ accounts: any[]; totals: any[] }>(['accounts'], '/accounts');
   const [open, setOpen] = useState(false);
-  const f = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { type: 'bank', openingBalance: '0' } });
+  const f = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { type: 'bank', openingBalance: '0', creditLimit: '' } });
   const create = useSend('POST', '/accounts', { onSuccess: () => { setOpen(false); f.reset(); } });
   const accounts = data?.accounts ?? [];
   const closeForm = () => { setOpen(false); create.reset(); f.reset(); };
@@ -46,14 +54,15 @@ export function AccountsPage() {
       <PageHeader title="Accounts" sub="Balances are computed from your transaction history." action={<Button type="button" aria-expanded={open} aria-controls="account-create-form" onClick={() => setOpen((value) => !value)}>{open ? 'Close form' : 'Add account'}</Button>} />
       {open && <Card id="account-create-form" className="mb-4 space-y-4 p-5">
         <h2 className="font-semibold">Add account</h2>
-        <form onSubmit={f.handleSubmit((v) => create.mutate(v as any))} className="space-y-4" noValidate>
+        <form onSubmit={f.handleSubmit(({ creditLimit, ...v }) => create.mutate({ ...v, ...(v.type === 'credit_card' ? { creditLimit } : {}) } as any))} className="space-y-4" noValidate>
           <Field label="Name" error={f.formState.errors.name?.message}><Input {...f.register('name')} placeholder="e.g. Commercial Bank" /></Field>
           <Field label="Type" error={f.formState.errors.type?.message}><Select defaultValue="bank" {...f.register('type')}>
             <optgroup label="Everyday accounts">{ACCOUNT_TYPES.everyday.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
             <optgroup label="Investments">{ACCOUNT_TYPES.investments.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
             <optgroup label="Other">{ACCOUNT_TYPES.other.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
           </Select></Field>
-          <Field label="Opening balance" hint="Your balance today. History you add later is included on top." error={f.formState.errors.openingBalance?.message}><Input inputMode="decimal" {...f.register('openingBalance')} /></Field>
+          {f.watch('type') === 'credit_card' && <Field label="Credit limit" error={f.formState.errors.creditLimit?.message}><Input inputMode="decimal" {...f.register('creditLimit')} /></Field>}
+          <Field label={f.watch('type') === 'credit_card' ? 'Current balance' : 'Opening balance'} hint={f.watch('type') === 'credit_card' ? 'Enter a negative balance if you already owe money. Card purchases are recorded as expenses.' : 'Your balance today. History you add later is included on top.'} error={f.formState.errors.openingBalance?.message}><Input inputMode="decimal" {...f.register('openingBalance')} /></Field>
           <Field label="Description (optional)" hint="A short note to help you identify this account." error={f.formState.errors.notes?.message}><Textarea rows={2} {...f.register('notes')} /></Field>
           {create.error && <ErrorBox error={create.error} />}
           <div className="flex flex-wrap gap-2">
@@ -72,6 +81,7 @@ export function AccountsPage() {
                   <div className="flex items-center justify-between"><span className="font-medium">{a.name}</span><Badge tone={a.status === 'active' ? 'neutral' : 'warn'}>{a.status === 'active' ? typeLabel(a.type) : a.status}</Badge></div>
                   {a.notes && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{a.notes}</p>}
                   <Money value={a.balance} currency={a.currency} className="mt-3 block text-2xl font-semibold" />
+                  {a.type === 'credit_card' && a.availableCredit != null && <p className="mt-1 text-xs text-muted-foreground">Available credit <Money value={a.availableCredit} currency={a.currency} /></p>}
                 </Card>
               </Link>
             ))}
@@ -89,7 +99,7 @@ export function AccountDetail() {
   const txs = useGet<{ items: any[] }>(['transactions', 'acct'], '/transactions', { accountId: id, limit: 15 });
   const archive = useSend('POST', `/accounts/${id}/${a?.status === 'archived' ? 'unarchive' : 'archive'}`);
   const [editOpen, setEditOpen] = useState(false);
-  const editForm = useForm<z.infer<typeof detailsSchema>>({ resolver: zodResolver(detailsSchema), defaultValues: { name: '', type: 'bank', notes: '' } });
+  const editForm = useForm<z.infer<typeof detailsSchema>>({ resolver: zodResolver(detailsSchema), defaultValues: { name: '', type: 'bank', notes: '', creditLimit: '' } });
   const update = useSend('PATCH', `/accounts/${id}`, { onSuccess: () => setEditOpen(false) });
   const [stmt, setStmt] = useState('');
   const [res, setRes] = useState<any>(null);
@@ -98,16 +108,18 @@ export function AccountDetail() {
   if (!a) return <Skeleton className="h-64" />;
   return (
     <div className="space-y-4">
-      <PageHeader title={a.name} sub={`${typeLabel(a.type)} · ${a.currency}`} action={<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => navigate('/transfers')}>Transfer</Button><Button variant="outline" onClick={() => { editForm.reset({ name: a.name, type: a.type, notes: a.notes ?? '' }); setEditOpen(true); }}>Edit account</Button><Button variant="outline" onClick={() => archive.mutate({})} loading={archive.isPending}>{a.status === 'archived' ? 'Unarchive' : 'Archive'}</Button></div>} />
+      <PageHeader title={a.name} sub={`${typeLabel(a.type)} · ${a.currency}`} action={<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => navigate('/transfers')}>{a.type === 'credit_card' ? 'Pay card' : 'Transfer'}</Button><Button variant="outline" onClick={() => { editForm.reset({ name: a.name, type: a.type, notes: a.notes ?? '', creditLimit: a.creditLimit ?? '' }); setEditOpen(true); }}>Edit account</Button><Button variant="outline" onClick={() => archive.mutate({})} loading={archive.isPending}>{a.status === 'archived' ? 'Unarchive' : 'Archive'}</Button></div>} />
       <Card className="p-5"><p className="text-sm text-muted-foreground">Current balance</p><Money value={a.balance} currency={a.currency} className="text-3xl font-semibold" /><p className="mt-1 text-xs text-muted-foreground">Opening {a.openingBalance} · last reconciled {fmtDate(a.lastReconciledAt)}</p>{a.notes?.trim() && <p className="mt-3 text-sm text-muted-foreground">{a.notes}</p>}</Card>
+      {a.type === 'credit_card' && <Card className="grid gap-3 p-5 sm:grid-cols-2"><div><p className="text-sm text-muted-foreground">Credit limit</p><Money value={a.creditLimit} currency={a.currency} className="text-lg font-semibold" /></div><div><p className="text-sm text-muted-foreground">Available credit</p><Money value={a.availableCredit} currency={a.currency} className="text-lg font-semibold" /></div><p className="text-xs text-muted-foreground sm:col-span-2">Record card purchases as expenses. Use Pay card to transfer a payment from another account.</p></Card>}
       <Modal open={editOpen} onOpenChange={setEditOpen} title="Edit account">
-        <form onSubmit={editForm.handleSubmit((v) => update.mutate({ ...v, notes: v.notes || null }))} className="space-y-4" noValidate>
+        <form onSubmit={editForm.handleSubmit(({ creditLimit, ...v }) => update.mutate({ ...v, notes: v.notes || null, creditLimit: v.type === 'credit_card' ? creditLimit : null }))} className="space-y-4" noValidate>
           <Field label="Name" error={editForm.formState.errors.name?.message}><Input {...editForm.register('name')} /></Field>
           <Field label="Type" error={editForm.formState.errors.type?.message}><Select {...editForm.register('type')}>
             <optgroup label="Everyday accounts">{ACCOUNT_TYPES.everyday.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
             <optgroup label="Investments">{ACCOUNT_TYPES.investments.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
             <optgroup label="Other">{ACCOUNT_TYPES.other.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
           </Select></Field>
+          {editForm.watch('type') === 'credit_card' && <Field label="Credit limit" error={editForm.formState.errors.creditLimit?.message}><Input inputMode="decimal" {...editForm.register('creditLimit')} /></Field>}
           <Field label="Description (optional)" hint="A short note to help you identify this account." error={editForm.formState.errors.notes?.message}><Textarea rows={2} {...editForm.register('notes')} /></Field>
           {update.error && <ErrorBox error={update.error} />}
           <div className="flex gap-2"><Button type="submit" loading={update.isPending}>Save changes</Button><Button type="button" variant="outline" onClick={() => setEditOpen(false)} disabled={update.isPending}>Cancel</Button></div>

@@ -216,4 +216,10 @@ describe('schema-level validation (no database needed)', () => {
     expect(a.validateSync()?.errors['currency']).toBeTruthy();
     expect(() => new Account({ userId: uid, name: 'x', type: 'cash', currency: 'LKR', openingBalanceMinor: 0n, isAdmin: true })).toThrow();
   });
+  it('requires a positive credit limit for credit card accounts', () => {
+    const missing = new Account({ userId: uid, name: 'Card', type: 'credit_card', currency: 'LKR', openingBalanceMinor: 0n });
+    expect(missing.validateSync()?.errors['creditLimitMinor']).toBeTruthy();
+    const valid = new Account({ userId: uid, name: 'Card', type: 'credit_card', currency: 'LKR', openingBalanceMinor: 0n, creditLimitMinor: 50000n });
+    expect(valid.validateSync()).toBeUndefined();
+  });
 });

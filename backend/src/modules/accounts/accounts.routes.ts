@@ -19,11 +19,26 @@ const createBody = z
     type: z.enum(ACCOUNT_TYPES),
     currency: currencyCode.optional(),
     openingBalance: signedDecimal.default('0'),
+    creditLimit: signedDecimal.optional(),
     notes: z.string().trim().max(500).optional(),
     hidden: z.boolean().optional(),
   })
-  .strict();
-const updateBody = z.object({ name: z.string().trim().min(1).max(80), notes: z.string().trim().max(500).nullable(), hidden: z.boolean(), type: z.enum(ACCOUNT_TYPES) }).partial().strict();
+  .strict()
+  .superRefine((body, ctx) => {
+    if (body.type === 'credit_card' && (!body.creditLimit || Number(body.creditLimit) <= 0)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['creditLimit'], message: 'A credit limit is required for credit cards' });
+    }
+    if (body.type !== 'credit_card' && body.creditLimit !== undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['creditLimit'], message: 'Credit limits are only for credit cards' });
+    }
+  });
+const updateBody = z.object({
+  name: z.string().trim().min(1).max(80),
+  notes: z.string().trim().max(500).nullable(),
+  hidden: z.boolean(),
+  type: z.enum(ACCOUNT_TYPES),
+  creditLimit: signedDecimal.nullable(),
+}).partial().strict();
 
 export const dto = (a: any, balanceMinor?: bigint) => ({
   id: String(a._id),
@@ -31,6 +46,10 @@ export const dto = (a: any, balanceMinor?: bigint) => ({
   type: a.type,
   currency: a.currency,
   openingBalance: money(BigInt(a.openingBalanceMinor), a.currency),
+  ...(a.creditLimitMinor !== undefined ? {
+    creditLimit: money(BigInt(a.creditLimitMinor), a.currency),
+    ...(balanceMinor !== undefined ? { availableCredit: money(BigInt(a.creditLimitMinor) + balanceMinor, a.currency) } : {}),
+  } : {}),
   ...(balanceMinor !== undefined ? { balance: money(balanceMinor, a.currency), balanceMinor: balanceMinor.toString() } : {}),
   notes: a.notes ?? null,
   hidden: !!a.hidden,
@@ -59,7 +78,9 @@ accountsRouter.post('/', enforceLimit('accounts', Account, { status: 'active' })
   if (!isSupportedCurrency(currency)) throw badRequest('Unsupported currency');
   try {
     const a = await Account.create({
-      userId, name: b.name, type: b.type, currency, openingBalanceMinor: toMinor(b.openingBalance, currency), notes: b.notes, hidden: b.hidden ?? false,
+      userId, name: b.name, type: b.type, currency, openingBalanceMinor: toMinor(b.openingBalance, currency),
+      creditLimitMinor: b.creditLimit === undefined ? undefined : toMinor(b.creditLimit, currency),
+      notes: b.notes, hidden: b.hidden ?? false,
     });
     res.status(201).json(dto(a, BigInt(a.openingBalanceMinor)));
   } catch (e) {
@@ -77,7 +98,21 @@ accountsRouter.get('/:id', validate({ params: idParams }), h(async (req, res) =>
 accountsRouter.patch('/:id', validate({ params: idParams, body: updateBody }), h(async (req, res) => {
   const { userId } = authed(req);
   const a = await findOwned(Account, userId, req.params.id, 'Account', { deletedAt: null });
-  Object.assign(a, req.body);
+  const { creditLimit, ...fields } = req.body as z.infer<typeof updateBody>;
+  Object.assign(a, fields);
+  if (creditLimit !== undefined) {
+    if (creditLimit === null) a.creditLimitMinor = undefined;
+    else {
+      const limitMinor = toMinor(creditLimit, a.currency);
+      if (limitMinor <= 0n) throw badRequest('Credit limit must be greater than zero');
+      a.creditLimitMinor = limitMinor;
+    }
+  }
+  if (a.type === 'credit_card' && a.creditLimitMinor === undefined) throw badRequest('A credit limit is required for credit cards');
+  if (a.type !== 'credit_card') {
+    if (creditLimit !== undefined && creditLimit !== null) throw badRequest('Credit limits are only for credit cards');
+    a.creditLimitMinor = undefined;
+  }
   try {
     await a.save();
   } catch (e) {

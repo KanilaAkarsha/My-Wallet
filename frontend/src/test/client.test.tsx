@@ -224,6 +224,28 @@ describe('account creation', () => {
     expect(JSON.parse(patch!.body!)).toMatchObject({ name: 'Updated name', type: 'bank', notes: 'Updated note' });
     client.clear();
   });
+
+  it('creates a credit card account with its credit limit', async () => {
+    let postBody: Record<string, unknown> | undefined;
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST' && typeof init.body === 'string') postBody = JSON.parse(init.body);
+      return new Response(JSON.stringify({ accounts: [], totals: [] }), { status: 200 });
+    }) as typeof fetch;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter><AccountsPage /></MemoryRouter></QueryClientProvider>);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Add account' }));
+    await user.type(screen.getByPlaceholderText('e.g. Commercial Bank'), 'Travel card');
+    await user.click(screen.getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Credit card' }));
+    await user.type(screen.getByRole('textbox', { name: 'Credit limit' }), '5000');
+    const balance = screen.getByRole('textbox', { name: /Current balance/ });
+    await user.clear(balance);
+    await user.type(balance, '-250');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() => expect(postBody).toMatchObject({ name: 'Travel card', type: 'credit_card', creditLimit: '5000', openingBalance: '-250' }));
+    client.clear();
+  });
 });
 
 describe('fmtMoney accepts every shape the API sends', () => {
