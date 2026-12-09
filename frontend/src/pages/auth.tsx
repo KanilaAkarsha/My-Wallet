@@ -20,7 +20,7 @@ function Shell({ title, sub, children }: { title: string; sub?: string; children
           <p className="text-sm text-muted-foreground">{sub ?? 'Own Your Money. Build Your Future.'}</p>
         </div>
         <div className="rounded-lg border bg-card p-5 shadow-sm">{children}</div>
-        <PWAInstallButton className="mt-4 w-full" />
+        <PWAInstallButton className="mt-4 w-full" alwaysVisible />
       </div>
     </div>
   );

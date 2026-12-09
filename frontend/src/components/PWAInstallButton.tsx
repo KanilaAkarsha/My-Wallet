@@ -7,21 +7,24 @@ type InstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 };
 
-const InstallContext = createContext<{ installPrompt: InstallPromptEvent | null; isIOS: boolean; clearInstallPrompt: () => void }>({
+const InstallContext = createContext<{ installPrompt: InstallPromptEvent | null; isIOS: boolean; isStandalone: boolean; clearInstallPrompt: () => void }>({
   installPrompt: null,
   isIOS: false,
+  isStandalone: false,
   clearInstallPrompt: () => undefined,
 });
 
 export function PWAInstallProvider({ children }: { children: ReactNode }) {
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [isIOS, setIsIOS] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
 
   useEffect(() => {
     const standalone = window.matchMedia('(display-mode: standalone)').matches
       || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent)
       || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    setIsStandalone(standalone);
     setIsIOS(ios && !standalone);
     if (standalone) return;
 
@@ -29,7 +32,10 @@ export function PWAInstallProvider({ children }: { children: ReactNode }) {
       event.preventDefault();
       setInstallPrompt(event as InstallPromptEvent);
     };
-    const onInstalled = () => setInstallPrompt(null);
+    const onInstalled = () => {
+      setInstallPrompt(null);
+      setIsStandalone(true);
+    };
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
     window.addEventListener('appinstalled', onInstalled);
     return () => {
@@ -38,11 +44,11 @@ export function PWAInstallProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  return <InstallContext.Provider value={{ installPrompt, isIOS, clearInstallPrompt: () => setInstallPrompt(null) }}>{children}</InstallContext.Provider>;
+  return <InstallContext.Provider value={{ installPrompt, isIOS, isStandalone, clearInstallPrompt: () => setInstallPrompt(null) }}>{children}</InstallContext.Provider>;
 }
 
-export function PWAInstallButton({ className, compact = false }: { className?: string; compact?: boolean }) {
-  const { installPrompt, isIOS, clearInstallPrompt } = useContext(InstallContext);
+export function PWAInstallButton({ className, alwaysVisible = false }: { className?: string; alwaysVisible?: boolean }) {
+  const { installPrompt, isIOS, isStandalone, clearInstallPrompt } = useContext(InstallContext);
   const [showInstallHelp, setShowInstallHelp] = useState(false);
 
   const installApp = async () => {
@@ -60,17 +66,21 @@ export function PWAInstallButton({ className, compact = false }: { className?: s
       clearInstallPrompt();
     }
   };
-  const showInstallButton = !!installPrompt || isIOS;
+  const showInstallButton = !isStandalone && (!!installPrompt || isIOS || alwaysVisible);
 
   return (
     <>
       {showInstallButton && (
-        <Button variant="outline" size="sm" className={className} onClick={() => void installApp()} aria-label="Install app">
-          <Download className="h-4 w-4" /><span className={compact ? 'hidden sm:inline' : undefined}>Install app</span>
+        <Button variant="outline" size="sm" className={className} onClick={() => void installApp()} aria-label="Download app">
+          <Download className="h-4 w-4" /><span>Download app</span>
         </Button>
       )}
-      <Modal open={showInstallHelp} onOpenChange={setShowInstallHelp} title="Install MyWallet">
-        <p className="text-sm text-muted-foreground">To add MyWallet to your Home Screen, tap the Share button in your browser, then choose <span className="font-medium text-foreground">Add to Home Screen</span>.</p>
+      <Modal open={showInstallHelp} onOpenChange={setShowInstallHelp} title="Download MyWallet">
+        <p className="text-sm text-muted-foreground">
+          {isIOS
+            ? <>To add MyWallet to your Home Screen, tap the Share button in your browser, then choose <span className="font-medium text-foreground">Add to Home Screen</span>.</>
+            : <>Open your browser menu and choose <span className="font-medium text-foreground">Install app</span> or <span className="font-medium text-foreground">Add to Home Screen</span>. The option depends on your browser.</>}
+        </p>
       </Modal>
     </>
   );

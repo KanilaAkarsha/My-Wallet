@@ -85,7 +85,7 @@ export function AppShell() {
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-sm font-medium">{greeting}, {greetingName}</p>
           </div>
-          <PWAInstallButton compact />
+          <PWAInstallButton alwaysVisible />
           <Button variant="ghost" size="icon" className="hidden md:inline-flex" onClick={toggleBalances} aria-label={hideBalances ? 'Show balances' : 'Hide balances'} aria-pressed={hideBalances}>{hideBalances ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button>
           <Button variant="ghost" size="icon" className="hidden md:inline-flex" onClick={() => setTheme(isDark ? 'light' : 'dark')} aria-label="Toggle theme">{isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</Button>
           <Button variant="ghost" size="icon" className="relative" onClick={() => nav('/notifications')} aria-label={`Notifications${count ? ` (${count} unread)` : ''}`}>
