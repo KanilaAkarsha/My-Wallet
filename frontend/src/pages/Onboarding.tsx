@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSend } from '@/components/ui/hooks';
-import { Button, Card, ErrorBox, Field, Input, Select } from '@/components/ui/primitives';
+import { Button, Card, ErrorBox, Field, Input, MoneyInput, Select } from '@/components/ui/primitives';
 
 const GOALS = ['Save more', 'Pay off debt', 'Track spending', 'Build emergency fund', 'Plan a big purchase'];
 
@@ -24,7 +24,7 @@ export default function Onboarding() {
           <Field label="What should we call you?"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="I am a…"><Select value={occupation} onChange={(e) => setOccupation(e.target.value)}><option value="">Prefer not to say</option><option value="student">Student</option><option value="employed">Employed</option><option value="freelancer">Freelancer</option><option value="other">Other</option></Select></Field></>}
         {step === 1 && <><h1 className="text-xl font-semibold">What are your goals?</h1><div className="flex flex-wrap gap-2">{GOALS.map((g) => <button key={g} type="button" aria-pressed={goals.includes(g)} onClick={() => setGoals((x) => (x.includes(g) ? x.filter((y) => y !== g) : [...x, g]))} className={`rounded-full border px-3 py-2 text-sm ${goals.includes(g) ? 'border-brand bg-brand-soft text-brand' : ''}`}>{g}</button>)}</div></>}
-        {step === 2 && <><h1 className="text-xl font-semibold">Add your first account</h1><Field label="Account name"><Input value={acctName} onChange={(e) => setAcctName(e.target.value)} /></Field><Field label="Current balance (LKR)" error={balOk ? undefined : 'Enter a number'}><Input inputMode="decimal" value={bal} onChange={(e) => setBal(e.target.value)} /></Field></>}
+        {step === 2 && <><h1 className="text-xl font-semibold">Add your first account</h1><Field label="Account name"><Input value={acctName} onChange={(e) => setAcctName(e.target.value)} /></Field><Field label="Current balance (LKR)" error={balOk ? undefined : 'Enter a number'}><MoneyInput value={bal} onChange={setBal} /></Field></>}
         {save.error && <ErrorBox error={save.error} />}
         <div className="flex items-center justify-between">
           <Button variant="ghost" onClick={() => finish(true)} loading={save.isPending && step < 0}>Skip setup</Button>

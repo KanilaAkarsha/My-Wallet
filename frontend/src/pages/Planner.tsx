@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { useGet, useSend } from '@/components/ui/hooks';
-import { Badge, Button, Card, CardHeader, ErrorBox, Field, Input, Money, PageHeader, Progress, Skeleton } from '@/components/ui/primitives';
+import { Badge, Button, Card, CardHeader, ErrorBox, Field, Input, Money, MoneyInput, PageHeader, Progress, Skeleton } from '@/components/ui/primitives';
 import { fmtDate } from '@/lib/utils';
 
 const tone = (s: string) => (s === 'exceeded' ? 'bad' : s === 'warning' ? 'warn' : 'good');
@@ -51,10 +51,10 @@ export default function PlannerPage() {
       </div>
       <Card><CardHeader title="Your planning inputs (all optional)" />
         <form onSubmit={submit} className="grid gap-3 p-4 sm:grid-cols-2" noValidate>
-          <Field label="Monthly allowance"><Input inputMode="decimal" {...f.register('monthlyAllowance')} /></Field>
-          <Field label="Weekly spending limit"><Input inputMode="decimal" {...f.register('weeklyLimit')} /></Field>
-          <Field label="Semester budget"><Input inputMode="decimal" {...f.register('semesterBudget')} /></Field>
-          <Field label="Monthly take-home salary"><Input inputMode="decimal" {...f.register('monthlySalary')} /></Field>
+          <Field label="Monthly allowance"><Controller control={f.control} name="monthlyAllowance" render={({ field }) => <MoneyInput {...field} />} /></Field>
+          <Field label="Weekly spending limit"><Controller control={f.control} name="weeklyLimit" render={({ field }) => <MoneyInput {...field} />} /></Field>
+          <Field label="Semester budget"><Controller control={f.control} name="semesterBudget" render={({ field }) => <MoneyInput {...field} />} /></Field>
+          <Field label="Monthly take-home salary"><Controller control={f.control} name="monthlySalary" render={({ field }) => <MoneyInput {...field} />} /></Field>
           <Field label="Semester start"><Input type="date" {...f.register('semesterStart')} /></Field>
           <Field label="Semester end"><Input type="date" {...f.register('semesterEnd')} /></Field>
           <Field label="Emergency fund target (months)"><Input type="number" min={1} max={24} {...f.register('emergencyTargetMonths')} /></Field>

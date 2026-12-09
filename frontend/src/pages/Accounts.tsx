@@ -1,10 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { useGet, useSend } from '@/components/ui/hooks';
-import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Modal, Money, PageHeader, Select, Skeleton, Textarea } from '@/components/ui/primitives';
+import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Modal, Money, MoneyInput, PageHeader, Select, Skeleton, Textarea } from '@/components/ui/primitives';
 import { fmtDate } from '@/lib/utils';
 import { TxRow } from './Transactions';
 
@@ -61,8 +61,8 @@ export function AccountsPage() {
             <optgroup label="Investments">{ACCOUNT_TYPES.investments.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
             <optgroup label="Other">{ACCOUNT_TYPES.other.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
           </Select></Field>
-          {f.watch('type') === 'credit_card' && <Field label="Credit limit" error={f.formState.errors.creditLimit?.message}><Input inputMode="decimal" {...f.register('creditLimit')} /></Field>}
-          {f.watch('type') !== 'credit_card' && <Field label="Opening balance" hint="Your balance today. History you add later is included on top." error={f.formState.errors.openingBalance?.message}><Input inputMode="decimal" {...f.register('openingBalance')} /></Field>}
+          {f.watch('type') === 'credit_card' && <Field label="Credit limit" error={f.formState.errors.creditLimit?.message}><Controller control={f.control} name="creditLimit" render={({ field }) => <MoneyInput {...field} />} /></Field>}
+          {f.watch('type') !== 'credit_card' && <Field label="Opening balance" hint="Your balance today. History you add later is included on top." error={f.formState.errors.openingBalance?.message}><Controller control={f.control} name="openingBalance" render={({ field }) => <MoneyInput {...field} />} /></Field>}
           <Field label="Description (optional)" hint="A short note to help you identify this account." error={f.formState.errors.notes?.message}><Textarea rows={2} {...f.register('notes')} /></Field>
           {create.error && <ErrorBox error={create.error} />}
           <div className="flex flex-wrap gap-2">
@@ -119,7 +119,7 @@ export function AccountDetail() {
             <optgroup label="Investments">{ACCOUNT_TYPES.investments.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
             <optgroup label="Other">{ACCOUNT_TYPES.other.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</optgroup>
           </Select></Field>
-          {editForm.watch('type') === 'credit_card' && <Field label="Credit limit" error={editForm.formState.errors.creditLimit?.message}><Input inputMode="decimal" {...editForm.register('creditLimit')} /></Field>}
+          {editForm.watch('type') === 'credit_card' && <Field label="Credit limit" error={editForm.formState.errors.creditLimit?.message}><Controller control={editForm.control} name="creditLimit" render={({ field }) => <MoneyInput {...field} />} /></Field>}
           <Field label="Description (optional)" hint="A short note to help you identify this account." error={editForm.formState.errors.notes?.message}><Textarea rows={2} {...editForm.register('notes')} /></Field>
           {update.error && <ErrorBox error={update.error} />}
           <div className="flex gap-2"><Button type="submit" loading={update.isPending}>Save changes</Button><Button type="button" variant="outline" onClick={() => setEditOpen(false)} disabled={update.isPending}>Cancel</Button></div>
@@ -127,7 +127,7 @@ export function AccountDetail() {
       </Modal>
       <Card className="space-y-3 p-5">
         <h2 className="text-sm font-semibold">Reconcile with your statement</h2>
-        <div className="flex gap-2"><Input inputMode="decimal" placeholder="Statement balance" value={stmt} onChange={(e) => setStmt(e.target.value)} aria-label="Statement balance" /><Button variant="outline" onClick={() => reconcile.mutate({ statementBalance: stmt })} loading={reconcile.isPending} disabled={!stmt}>Check</Button></div>
+        <div className="flex gap-2"><MoneyInput placeholder="Statement balance" value={stmt} onChange={setStmt} aria-label="Statement balance" /><Button variant="outline" onClick={() => reconcile.mutate({ statementBalance: stmt })} loading={reconcile.isPending} disabled={!stmt}>Check</Button></div>
         {reconcile.error && <ErrorBox error={reconcile.error} />}
         {res && <p className="text-sm">{res.reconciled ? <Badge tone="good">Balances match</Badge> : <>Difference <Money value={res.difference} currency={a.currency} tone="auto" />. {res.hint}</>}</p>}
       </Card>

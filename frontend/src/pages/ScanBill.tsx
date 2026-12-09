@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGet, useSend } from '@/components/ui/hooks';
-import { Badge, Button, Card, ErrorBox, Field, Input, PageHeader, Progress, Select, Textarea } from '@/components/ui/primitives';
+import { Badge, Button, Card, ErrorBox, Field, Input, MoneyInput, PageHeader, Progress, Select, Textarea } from '@/components/ui/primitives';
 import { parseReceiptText, type ParsedBill } from '@/lib/billParser';
 import { ACCEPTED, scanFile } from '@/lib/billScan';
 import { uploadFile } from '@/lib/api';
@@ -83,7 +83,7 @@ export default function ScanBillPage() {
         <Card className="space-y-4 p-4">
           <div className="flex items-center gap-2"><h2 className="font-medium">Review details</h2>{parsed.totalConfidence < 0.5 && <Badge tone="warn">Check the total</Badge>}</div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Amount" hint={parsed.total ? undefined : 'Could not find a total — enter it'}><Input inputMode="decimal" className="num" value={draft.amount} onChange={(e) => set('amount', e.target.value)} /></Field>
+            <Field label="Amount" hint={parsed.total ? undefined : 'Could not find a total — enter it'}><MoneyInput className="num" value={draft.amount} onChange={(value) => set('amount', value)} /></Field>
             <Field label="Merchant / title"><Input value={draft.title} onChange={(e) => set('title', e.target.value)} /></Field>
             <Field label="Date"><Input type="date" value={draft.date} onChange={(e) => set('date', e.target.value)} /></Field>
             <Field label="Account"><Select value={draft.accountId} onChange={(e) => set('accountId', e.target.value)}><option value="">Select account…</option>{active.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>)}</Select></Field>

@@ -1,12 +1,12 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { TransactionForm } from '@/components/TransactionForm';
 import { useGet, useSend } from '@/components/ui/hooks';
-import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Modal, Money, PageHeader, Select, Skeleton, Textarea } from '@/components/ui/primitives';
+import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Modal, Money, MoneyInput, PageHeader, Select, Skeleton, Textarea } from '@/components/ui/primitives';
 import { api, apiUrl, uploadFile } from '@/lib/api';
 import { cn, fmtDate } from '@/lib/utils';
 
@@ -104,7 +104,7 @@ function EditTransaction({ t, open, onOpenChange }: { t: any; open: boolean; onO
       <form onSubmit={submit} className="space-y-4" noValidate>
         {!draft && <p className="rounded-md bg-muted p-3 text-xs text-muted-foreground">Posted transactions keep their amount, account and date. Reverse and re-enter to change those.</p>}
         <Field label="Title"><Input {...f.register('title', { required: true })} /></Field>
-        {draft && <><Field label="Amount"><Input inputMode="decimal" {...f.register('amount')} /></Field><Field label="Date"><Input type="date" {...f.register('date')} /></Field></>}
+        {draft && <><Field label="Amount"><Controller control={f.control} name="amount" render={({ field }) => <MoneyInput {...field} />} /></Field><Field label="Date"><Input type="date" {...f.register('date')} /></Field></>}
         {t.type !== 'transfer' && t.type !== 'adjustment' && <Field label="Category"><Select {...f.register('categoryId')}><option value="">Uncategorised</option>{(cats.data?.categories ?? []).filter((c) => c.kind === kind).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>}
         <Field label="Tags (comma separated)"><Input {...f.register('tags')} /></Field>
         <Field label="Notes"><Textarea rows={3} {...f.register('notes')} /></Field>

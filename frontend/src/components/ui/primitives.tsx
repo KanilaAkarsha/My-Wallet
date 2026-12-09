@@ -3,7 +3,7 @@ import * as SwitchPrimitive from '@radix-ui/react-switch';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Check, ChevronDown, Loader2, X } from 'lucide-react';
 import { Children, Fragment, forwardRef, isValidElement, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
-import { cn, fmtMoney, isNeg } from '@/lib/utils';
+import { cn, fmtMoney, formatMoneyInput, isNeg, ungroupMoneyInput } from '@/lib/utils';
 import { useUI } from '@/store/ui';
 
 const button = cva('inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none min-h-10 px-4', {
@@ -30,6 +30,29 @@ Button.displayName = 'Button';
 const field = 'w-full rounded-md border bg-card px-3 min-h-10 text-base sm:text-sm placeholder:text-muted-foreground focus-visible:outline-brand disabled:opacity-60';
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) => <input ref={ref} className={cn(field, className)} {...p} />);
 Input.displayName = 'Input';
+type MoneyInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'defaultValue' | 'onChange'> & {
+  value?: string | number;
+  onChange?: (value: string) => void;
+};
+export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(({ value, onChange, ...props }, ref) => (
+  <Input
+    {...props}
+    ref={ref}
+    type="text"
+    inputMode="decimal"
+    value={formatMoneyInput(String(value ?? ''))}
+    onChange={(event) => {
+      const input = event.currentTarget;
+      const cursor = input.selectionStart ?? input.value.length;
+      const next = formatMoneyInput(input.value);
+      const nextCursor = formatMoneyInput(input.value.slice(0, cursor)).length;
+      input.value = next;
+      input.setSelectionRange(nextCursor, nextCursor);
+      onChange?.(ungroupMoneyInput(next));
+    }}
+  />
+));
+MoneyInput.displayName = 'MoneyInput';
 type SelectItem = { value: string; label: string; disabled: boolean; group?: string };
 function selectItems(children: ReactNode, group?: string): SelectItem[] {
   const items: SelectItem[] = [];

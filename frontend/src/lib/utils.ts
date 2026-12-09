@@ -3,6 +3,19 @@ import { twMerge } from 'tailwind-merge';
 
 export const cn = (...i: ClassValue[]) => twMerge(clsx(i));
 
+/** Groups the integer part of an amount while retaining decimal and negative input. */
+export function formatMoneyInput(value: string): string {
+  const cleaned = value.replace(/,/g, '').replace(/[^\d.-]/g, '');
+  const negative = cleaned.startsWith('-');
+  const unsigned = cleaned.replace(/-/g, '');
+  const decimalIndex = unsigned.indexOf('.');
+  const integer = (decimalIndex < 0 ? unsigned : unsigned.slice(0, decimalIndex)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const decimal = decimalIndex < 0 ? '' : `.${unsigned.slice(decimalIndex + 1).replace(/\./g, '')}`;
+  return `${negative ? '-' : ''}${integer}${decimal}`;
+}
+
+export const ungroupMoneyInput = (value: string): string => value.replace(/,/g, '');
+
 /**
  * The API returns money as a decimal string, or (for multi-currency totals) as `[{ currency, amount }]`.
  * Normalises both to one string for the given currency; anything else becomes null (rendered as "—") instead of crashing.

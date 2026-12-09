@@ -1,11 +1,12 @@
 import { StrictMode } from 'react';
+import { useState } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Money, Progress } from '@/components/ui/primitives';
-import { fmtMoney, chartNum } from '@/lib/utils';
+import { Money, MoneyInput, Progress } from '@/components/ui/primitives';
+import { fmtMoney, chartNum, formatMoneyInput } from '@/lib/utils';
 import { ForgotPage, GoogleDonePage, LoginPage, RegisterPage } from '@/pages/auth';
 import { useUI } from '@/store/ui';
 import { createRecoveryKeyMaterial, createVaultKeyMaterial, decryptVaultPayload, encryptVaultPayload, rewrapForPassword, unlockWithPassword, unlockWithRecoveryKey } from '@/lib/vaultCrypto';
@@ -57,6 +58,25 @@ describe('fmtMoney', () => {
   });
   it('masks when hidden', () => expect(fmtMoney('100', 'LKR', { hidden: true })).toBe('••••••'));
   it('chartNum is presentation only', () => expect(chartNum('12.5')).toBe(12.5));
+});
+
+describe('MoneyInput', () => {
+  it('groups thousands while keeping the controlled amount ungrouped', async () => {
+    function Harness() {
+      const [amount, setAmount] = useState('');
+      return <><MoneyInput aria-label="Amount" value={amount} onChange={setAmount} /><output>{amount}</output></>;
+    }
+
+    const user = userEvent.setup();
+    render(<Harness />);
+    const input = screen.getByRole('textbox', { name: 'Amount' });
+    await user.type(input, '1234567.89');
+    expect(input).toHaveValue('1,234,567.89');
+    expect(screen.getByText('1234567.89')).toBeInTheDocument();
+  });
+  it('groups negative values and retains incomplete decimals', () => {
+    expect(formatMoneyInput('-1234567.')).toBe('-1,234,567.');
+  });
 });
 
 describe('Money + balance hide toggle', () => {

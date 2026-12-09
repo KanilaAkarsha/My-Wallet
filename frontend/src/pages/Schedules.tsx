@@ -1,9 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useGet, useSend } from '@/components/ui/hooks';
-import { Badge, Button, Card, Empty, Field, Input, Modal, Money, PageHeader, Select, Skeleton } from '@/components/ui/primitives';
+import { Badge, Button, Card, Empty, Field, Input, Modal, Money, MoneyInput, PageHeader, Select, Skeleton } from '@/components/ui/primitives';
 import { fmtDate, toInputDate } from '@/lib/utils';
 import { PlanGate } from './Planning';
 
@@ -39,7 +39,7 @@ export function BillsPage() {
       <Modal open={open} onOpenChange={setOpen} title="Add bill">
         <form onSubmit={f.handleSubmit((v) => create.mutate({ name: v.name, expectedAmount: v.expectedAmount, firstDueDate: iso(v.firstDueDate), recurrence: { frequency: v.frequency }, reminderDaysBefore: [Number(v.reminderDaysBefore)], ...(v.creditCardAccountId ? { creditCardAccountId: v.creditCardAccountId } : {}) } as any))} className="space-y-4" noValidate>
           <Field label="Name" error={f.formState.errors.name?.message}><Input {...f.register('name')} /></Field>
-          <Field label="Expected amount" error={f.formState.errors.expectedAmount?.message}><Input inputMode="decimal" {...f.register('expectedAmount')} /></Field>
+          <Field label="Expected amount" error={f.formState.errors.expectedAmount?.message}><Controller control={f.control} name="expectedAmount" render={({ field }) => <MoneyInput {...field} />} /></Field>
           <Field label="Repeats"><Select {...f.register('frequency')}>{[...FREQ, 'daily'].map((x) => <option key={x}>{x}</option>)}</Select></Field>
           <Field label="First due date"><Input type="date" {...f.register('firstDueDate')} /></Field>
           <Field label="Remind me"><Select {...f.register('reminderDaysBefore')}><option value="0">On the due date</option><option value="1">1 day before</option><option value="3">3 days before</option><option value="7">7 days before</option></Select></Field>
@@ -83,7 +83,7 @@ export function RecurringPage() {
         <form onSubmit={f.handleSubmit((v) => create.mutate({ title: v.title, type: v.type, amount: v.amount, accountId: v.accountId, frequency: v.frequency, startDate: iso(v.startDate), autoPost: !!v.autoPost } as any))} className="space-y-4" noValidate>
           <Field label="Title" error={f.formState.errors.title?.message}><Input {...f.register('title')} /></Field>
           <Field label="Type"><Select {...f.register('type')}><option value="expense">Expense</option><option value="income">Income</option></Select></Field>
-          <Field label="Amount" error={f.formState.errors.amount?.message}><Input inputMode="decimal" {...f.register('amount')} /></Field>
+          <Field label="Amount" error={f.formState.errors.amount?.message}><Controller control={f.control} name="amount" render={({ field }) => <MoneyInput {...field} />} /></Field>
           <Field label="Account" error={f.formState.errors.accountId?.message}><Select {...f.register('accountId')}><option value="">Select…</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
           <Field label="Repeats"><Select {...f.register('frequency')}>{['daily', ...FREQ].map((x) => <option key={x}>{x}</option>)}</Select></Field>
           <Field label="Starts"><Input type="date" {...f.register('startDate')} /></Field>
@@ -120,7 +120,7 @@ export function SubscriptionsPage() {
       <Modal open={open} onOpenChange={setOpen} title="Add subscription">
         <form onSubmit={f.handleSubmit((v) => create.mutate({ name: v.name, amount: v.amount, billingFrequency: v.billingFrequency, nextBillingDate: iso(v.nextBillingDate) } as any))} className="space-y-4" noValidate>
           <Field label="Name" error={f.formState.errors.name?.message}><Input {...f.register('name')} /></Field>
-          <Field label="Amount" error={f.formState.errors.amount?.message}><Input inputMode="decimal" {...f.register('amount')} /></Field>
+          <Field label="Amount" error={f.formState.errors.amount?.message}><Controller control={f.control} name="amount" render={({ field }) => <MoneyInput {...field} />} /></Field>
           <Field label="Billing"><Select {...f.register('billingFrequency')}>{FREQ.map((x) => <option key={x}>{x}</option>)}</Select></Field>
           <Field label="Next billing date"><Input type="date" {...f.register('nextBillingDate')} /></Field>
           {create.error && <PlanGate error={create.error} />}

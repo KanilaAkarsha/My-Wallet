@@ -1,8 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import { z } from 'zod';
-import { Button, ErrorBox, Field, Input, Modal, Select, Textarea } from '@/components/ui/primitives';
+import { Button, ErrorBox, Field, Input, Modal, MoneyInput, Select, Textarea } from '@/components/ui/primitives';
 import { useGet, useSend } from '@/components/ui/hooks';
 import { toInputDate } from '@/lib/utils';
 import { useUI } from '@/store/ui';
@@ -51,7 +51,7 @@ export function TransactionForm({ open, onOpenChange, defaultType = 'expense' }:
           ))}
         </div>
         {type === 'expense' && <Button type="button" variant="outline" className="w-full" onClick={() => { onOpenChange(false); nav('/scan'); }}>Scan a bill (photo or PDF)</Button>}
-        <Field label="Amount" error={errors.amount?.message}><Input inputMode="decimal" autoFocus placeholder="0.00" className="num text-lg" {...register('amount')} /></Field>
+        <Field label="Amount" error={errors.amount?.message}><Controller control={form.control} name="amount" render={({ field }) => <MoneyInput {...field} autoFocus placeholder="0.00" className="num text-lg" />} /></Field>
         <Field label="Title" error={errors.title?.message}><Input placeholder="e.g. Lunch" {...register('title')} /></Field>
         <Field label="Account" error={errors.accountId?.message}>
           <Select {...register('accountId')}><option value="">Select account…</option>{active.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>)}</Select>

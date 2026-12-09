@@ -20,7 +20,7 @@ import { NewTransactionPage, TransactionDetail, TransactionsPage } from './pages
 import { TransfersPage } from './pages/Transfers';
 import { VaultPage } from './pages/Vault';
 
-const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2, refetchOnWindowFocus: false } } });
+const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, refetchOnMount: 'always', retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2, refetchOnWindowFocus: false } } });
 
 function Protected({ role }: { role?: 'admin' }) {
   const { me, loading } = useAuth();

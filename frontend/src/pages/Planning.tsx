@@ -1,10 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState, type ReactNode } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { Link, useParams } from 'react-router-dom';
 import { z } from 'zod';
 import { useGet, useSend } from '@/components/ui/hooks';
-import { Badge, Button, Card, CardHeader, Empty, ErrorBox, Field, Input, Modal, Money, PageHeader, Progress, Select, Skeleton } from '@/components/ui/primitives';
+import { Badge, Button, Card, CardHeader, Empty, ErrorBox, Field, Input, Modal, Money, MoneyInput, PageHeader, Progress, Select, Skeleton } from '@/components/ui/primitives';
 import { ApiError } from '@/lib/api';
 import { fmtDate, toInputDate } from '@/lib/utils';
 
@@ -55,7 +55,7 @@ export function BudgetsPage({ startOpen = false }: { startOpen?: boolean }) {
         <form onSubmit={submit} className="space-y-4" noValidate>
           <Field label="Name" error={f.formState.errors.name?.message}><Input {...f.register('name')} placeholder="e.g. Food & dining" /></Field>
           <Field label="Period"><Select {...f.register('period')}><option value="monthly">This month</option><option value="weekly">Weekly</option></Select></Field>
-          <Field label="Limit" error={f.formState.errors.amount?.message}><Input inputMode="decimal" {...f.register('amount')} /></Field>
+          <Field label="Limit" error={f.formState.errors.amount?.message}><Controller control={f.control} name="amount" render={({ field }) => <MoneyInput {...field} />} /></Field>
           <Field label="Category (leave empty for all spending)"><Select {...f.register('categoryId')}><option value="">All expenses</option>{(cats.data?.categories ?? []).filter((c) => c.kind === 'expense').map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
           <Field label="Warn at (%)" error={f.formState.errors.warnAtPercent?.message}><Input type="number" {...f.register('warnAtPercent')} /></Field>
           {create.error && <PlanGate error={create.error} />}
@@ -106,7 +106,7 @@ export function GoalsPage() {
       <Modal open={open} onOpenChange={setOpen} title="New savings goal">
         <form onSubmit={f.handleSubmit((v) => create.mutate({ name: v.name, targetAmount: v.targetAmount, ...(v.targetDate ? { targetDate: iso(v.targetDate) } : {}), ...(v.linkedAccountId ? { linkedAccountId: v.linkedAccountId } : {}) } as any))} className="space-y-4" noValidate>
           <Field label="Name" error={f.formState.errors.name?.message}><Input {...f.register('name')} placeholder="e.g. Emergency fund" /></Field>
-          <Field label="Target amount" error={f.formState.errors.targetAmount?.message}><Input inputMode="decimal" {...f.register('targetAmount')} /></Field>
+          <Field label="Target amount" error={f.formState.errors.targetAmount?.message}><Controller control={f.control} name="targetAmount" render={({ field }) => <MoneyInput {...field} />} /></Field>
           <Field label="Target date (optional)"><Input type="date" {...f.register('targetDate')} /></Field>
           <Field label="Linked savings account (optional)" hint="Contributions then move real money between accounts."><Select {...f.register('linkedAccountId')}><option value="">None (track only)</option>{(accounts.data?.accounts ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
           {create.error && <PlanGate error={create.error} />}
@@ -134,7 +134,7 @@ export function GoalDetail() {
       <Card className="space-y-3 p-5"><Progress value={g.progressPercent} /><p><Money value={g.current} currency={g.currency} className="text-2xl font-semibold" /> <span className="text-sm text-muted-foreground">of <Money value={g.target} currency={g.currency} /> · <Money value={g.remaining} currency={g.currency} /> to go</span></p>
         {g.estimate?.estimatedDate && <p className="text-sm text-muted-foreground">Estimated completion ~{fmtDate(g.estimate.estimatedDate)} ({g.estimate.basis}). An estimate, not a promise.</p>}</Card>
       <Card className="space-y-3 p-5">
-        <div className="flex gap-2"><Select value={dir} onChange={(e) => setDir(e.target.value as any)} aria-label="Direction" className="w-40"><option value="contribution">Add money</option><option value="withdrawal">Withdraw</option></Select><Input inputMode="decimal" placeholder="Amount" value={amt} onChange={(e) => setAmt(e.target.value)} aria-label="Amount" /></div>
+        <div className="flex gap-2"><Select value={dir} onChange={(e) => setDir(e.target.value as any)} aria-label="Direction" className="w-40"><option value="contribution">Add money</option><option value="withdrawal">Withdraw</option></Select><MoneyInput placeholder="Amount" value={amt} onChange={setAmt} aria-label="Amount" /></div>
         {g.linkedAccountId && <Select value={acct} onChange={(e) => setAcct(e.target.value)} aria-label="Source account"><option value="">{dir === 'contribution' ? 'From account…' : 'To account…'}</option>{(accounts.data?.accounts ?? []).filter((a) => a.id !== g.linkedAccountId).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select>}
         {flow.error && <ErrorBox error={flow.error} />}
         <Button disabled={!valid} loading={flow.isPending} onClick={() => flow.mutate({ direction: dir, amount: amt, ...(acct ? { accountId: acct } : {}) } as any)}>{dir === 'contribution' ? 'Contribute' : 'Withdraw'}</Button>
@@ -180,7 +180,7 @@ export function DebtsPage() {
         <form onSubmit={f.handleSubmit((v) => create.mutate({ kind: v.kind, counterparty: v.counterparty, principal: v.principal, interestRatePercent: v.interestRatePercent, interestMethod: Number(v.interestRatePercent) > 0 && v.interestMethod === 'none' ? 'simple' : v.interestMethod, paymentFrequency: v.paymentFrequency, ...(v.dueDate ? { dueDate: iso(v.dueDate) } : {}), ...(v.creditCardAccountId ? { creditCardAccountId: v.creditCardAccountId } : {}), ...(v.kind !== 'installment' && v.accountId ? { accountId: v.accountId } : {}) } as any))} className="space-y-4" noValidate>
           <Field label="Type"><Select aria-label="Debt type" {...f.register('kind')}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
           <Field label="Person / lender" error={f.formState.errors.counterparty?.message}><Input {...f.register('counterparty')} /></Field>
-          <Field label="Amount" error={f.formState.errors.principal?.message}><Input inputMode="decimal" {...f.register('principal')} /></Field>
+          <Field label="Amount" error={f.formState.errors.principal?.message}><Controller control={f.control} name="principal" render={({ field }) => <MoneyInput {...field} />} /></Field>
           <Field label="Interest (% per year)" error={f.formState.errors.interestRatePercent?.message}><Input inputMode="decimal" {...f.register('interestRatePercent')} /></Field>
           <Field label="Interest method"><Select {...f.register('interestMethod')}><option value="none">None</option><option value="simple">Simple</option><option value="reducing_balance">Reducing balance</option></Select></Field>
           {['credit_card', 'installment'].includes(f.watch('kind')) && <>
@@ -213,7 +213,7 @@ export function DebtDetail() {
       {d.creditCardAccountId && <p className="text-sm text-muted-foreground">Linked credit card: {(accounts.data?.accounts ?? []).find((a) => a.id === d.creditCardAccountId)?.name ?? 'Credit card'}</p>}
       <Card className="grid grid-cols-1 gap-3 p-4 text-sm sm:grid-cols-3 sm:p-5"><div><p className="text-muted-foreground">Principal</p><Money value={d.outstandingPrincipal} currency={d.currency} className="font-semibold" /></div><div><p className="text-muted-foreground">Interest</p><Money value={d.accruedInterest} currency={d.currency} className="font-semibold" /></div><div><p className="text-muted-foreground">Total</p><Money value={d.totalOwed} currency={d.currency} className="font-semibold" /></div><div className="sm:col-span-3"><Progress value={d.repaidPercent} /></div></Card>
       {d.status === 'active' && <Card className="space-y-3 p-5"><h2 className="text-sm font-semibold">Record a payment</h2><p className="text-xs text-muted-foreground">Interest is paid first; the rest reduces principal.</p>
-        <div className="flex flex-col gap-2 sm:flex-row"><Input inputMode="decimal" placeholder="Amount" value={amt} onChange={(e) => setAmt(e.target.value)} aria-label="Payment amount" /><Select value={acct} onChange={(e) => setAcct(e.target.value)} aria-label="Account"><option value="">Account…</option>{(accounts.data?.accounts ?? []).filter((a) => a.id !== d.creditCardAccountId).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></div>
+        <div className="flex flex-col gap-2 sm:flex-row"><MoneyInput placeholder="Amount" value={amt} onChange={setAmt} aria-label="Payment amount" /><Select value={acct} onChange={(e) => setAcct(e.target.value)} aria-label="Account"><option value="">Account…</option>{(accounts.data?.accounts ?? []).filter((a) => a.id !== d.creditCardAccountId).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></div>
         {pay.error && <ErrorBox error={pay.error} />}<Button className="w-full sm:w-auto" disabled={!amt || !acct} loading={pay.isPending} onClick={() => pay.mutate({ amount: amt, accountId: acct, date: iso(toInputDate()) } as any)}>Record payment</Button></Card>}
       <Card><CardHeader title="Payments" />{d.payments?.length ? <ul className="divide-y p-2 text-sm">{d.payments.map((p: any) => <li key={p.id} className="flex justify-between px-2 py-2"><span>{fmtDate(p.date)}</span><span><Money value={p.total} currency={d.currency} /> <span className="text-xs text-muted-foreground">(interest <Money value={p.interest} currency={d.currency} />)</span></span></li>)}</ul> : <Empty title="No payments yet" />}</Card>
     </div>

@@ -1,9 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useGet, useSend } from '@/components/ui/hooks';
-import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Modal, Money, PageHeader, Select } from '@/components/ui/primitives';
+import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Modal, Money, MoneyInput, PageHeader, Select } from '@/components/ui/primitives';
 import { fmtDate, toInputDate } from '@/lib/utils';
 
 const schema = z.object({ fromAccountId: z.string().min(1, 'Choose source'), toAccountId: z.string().min(1, 'Choose destination'), amount: z.string().regex(/^\d{1,15}(\.\d{1,2})?$/, 'Enter an amount'), date: z.string(), description: z.string().max(200).optional(), rate: z.string().optional() })
@@ -39,7 +39,7 @@ export function TransfersPage() {
         <form onSubmit={f.handleSubmit((v) => create.mutate({ fromAccountId: v.fromAccountId, toAccountId: v.toAccountId, amount: v.amount, date: new Date(`${v.date}T12:00:00+05:30`).toISOString(), ...(v.description ? { description: v.description } : {}), ...(cross && v.rate ? { rate: v.rate } : {}) } as any))} className="space-y-4" noValidate>
           <Field label="From" error={f.formState.errors.fromAccountId?.message}><Select {...f.register('fromAccountId')}><option value="">Select…</option>{active.map((a) => <option key={a.id} value={a.id}>{a.name} — {a.currency}</option>)}</Select></Field>
           <Field label="To" error={f.formState.errors.toAccountId?.message}><Select {...f.register('toAccountId')}><option value="">Select…</option>{active.map((a) => <option key={a.id} value={a.id}>{a.name} — {a.currency}</option>)}</Select></Field>
-          <Field label={`Amount${from ? ` (${from.currency})` : ''}`} error={f.formState.errors.amount?.message}><Input inputMode="decimal" {...f.register('amount')} /></Field>
+          <Field label={`Amount${from ? ` (${from.currency})` : ''}`} error={f.formState.errors.amount?.message}><Controller control={f.control} name="amount" render={({ field }) => <MoneyInput {...field} />} /></Field>
           {cross && <Field label={`Exchange rate (1 ${from.currency} = ? ${to.currency})`} hint="Enter the rate you actually received. It is stored with the transfer."><Input inputMode="decimal" {...f.register('rate')} /></Field>}
           <Field label="Date"><Input type="date" {...f.register('date')} /></Field>
           <Field label="Note (optional)"><Input {...f.register('description')} /></Field>
