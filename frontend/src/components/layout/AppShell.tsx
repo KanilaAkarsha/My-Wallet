@@ -1,8 +1,9 @@
-import { GraduationCap, Bell, Download, Eye, EyeOff, Landmark, LayoutDashboard, LogOut, Menu, Moon, PiggyBank, Plus, Receipt, Settings, Shield, Sun, Target, Repeat, CreditCard, BarChart3, Lightbulb, Wallet, Tags, ArrowLeftRight, CalendarClock, HandCoins, TrendingDown, TrendingUp, ChevronsLeft, ScanLine, UserRound } from 'lucide-react';
-import { useEffect, useState, type MouseEvent } from 'react';
+import { GraduationCap, Bell, Eye, EyeOff, Landmark, LayoutDashboard, LogOut, Menu, Moon, PiggyBank, Plus, Receipt, Settings, Shield, Sun, Target, Repeat, CreditCard, BarChart3, Lightbulb, Wallet, Tags, ArrowLeftRight, CalendarClock, HandCoins, TrendingDown, TrendingUp, ChevronsLeft, ScanLine, UserRound } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { QuickAddHost } from '@/components/TransactionForm';
-import { Button, Modal } from '@/components/ui/primitives';
+import { PWAInstallButton } from '@/components/PWAInstallButton';
+import { Button } from '@/components/ui/primitives';
 import { useGet } from '@/components/ui/hooks';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/store/auth';
@@ -39,18 +40,10 @@ const linkCls = ({ isActive }: { isActive: boolean }) => cn('flex items-center g
 
 const getGreeting = (hour: number) => hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
-type InstallPromptEvent = Event & {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
-};
-
 export function AppShell() {
   const { me, logout } = useAuth();
   const { setTheme, hideBalances, toggleBalances, sidebarCollapsed, toggleSidebar, setQuickAdd } = useUI();
   const [more, setMore] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
-  const [showInstallHelp, setShowInstallHelp] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
   const nav = useNavigate();
   const profile = useGet<{ displayName?: string | null }>(['profile'], '/profile');
   const unread = useGet<{ unreadCount?: number }>(['notifications', 'bell'], '/notifications', { limit: 20, unread: 'true' });
@@ -72,44 +65,6 @@ export function AppShell() {
     };
   }, []);
 
-  useEffect(() => {
-    const standalone = window.matchMedia('(display-mode: standalone)').matches
-      || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
-    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent)
-      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    setIsIOS(ios && !standalone);
-    if (standalone) return;
-
-    const onBeforeInstallPrompt = (event: Event) => {
-      event.preventDefault();
-      setInstallPrompt(event as InstallPromptEvent);
-    };
-    const onInstalled = () => setInstallPrompt(null);
-    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
-    window.addEventListener('appinstalled', onInstalled);
-    return () => {
-      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
-      window.removeEventListener('appinstalled', onInstalled);
-    };
-  }, []);
-
-  const installApp = async (event: MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation();
-    if (!installPrompt) {
-      setShowInstallHelp(true);
-      return;
-    }
-    try {
-      await installPrompt.prompt();
-      await installPrompt.userChoice;
-      setInstallPrompt(null);
-    } catch (error) {
-      console.error('Unable to install MyWallet', error);
-      setShowInstallHelp(isIOS);
-    }
-  };
-  const showInstallButton = !!installPrompt || isIOS;
-
   return (
     <div className="flex min-h-dvh">
       <aside className={cn('sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-card p-3 md:flex', sidebarCollapsed ? 'w-[72px]' : 'w-60')} aria-label="Main navigation">
@@ -130,7 +85,7 @@ export function AppShell() {
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-sm font-medium">{greeting}, {greetingName}</p>
           </div>
-          {showInstallButton && <Button variant="outline" size="sm" onClick={installApp} aria-label="Install app"><Download className="h-4 w-4" /><span className="hidden sm:inline">Install app</span></Button>}
+          <PWAInstallButton compact />
           <Button variant="ghost" size="icon" className="hidden md:inline-flex" onClick={toggleBalances} aria-label={hideBalances ? 'Show balances' : 'Hide balances'} aria-pressed={hideBalances}>{hideBalances ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button>
           <Button variant="ghost" size="icon" className="hidden md:inline-flex" onClick={() => setTheme(isDark ? 'light' : 'dark')} aria-label="Toggle theme">{isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</Button>
           <Button variant="ghost" size="icon" className="relative" onClick={() => nav('/notifications')} aria-label={`Notifications${count ? ` (${count} unread)` : ''}`}>
@@ -155,7 +110,6 @@ export function AppShell() {
           <div className="absolute inset-0 bg-black/50" onClick={() => setMore(false)} />
           <div className="nav-scrollbar absolute inset-y-0 left-0 w-72 overflow-y-auto bg-card p-3">
             {NAV.map((n) => <NavLink key={n.to} to={n.to} className={linkCls} onClick={() => setMore(false)}><n.icon className="h-4 w-4" />{n.label}</NavLink>)}
-            {showInstallButton && <button className={cn(linkCls({ isActive: false }), 'w-full')} onClick={(event) => { setMore(false); void installApp(event); }}><Download className="h-4 w-4" />Install app</button>}
             <button className={cn(linkCls({ isActive: false }), 'w-full')} onClick={toggleBalances}><Eye className="h-4 w-4" />{hideBalances ? 'Show balances' : 'Hide balances'}</button>
             <button className={cn(linkCls({ isActive: false }), 'w-full')} onClick={() => setTheme(isDark ? 'light' : 'dark')}>{isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}{isDark ? 'Light theme' : 'Dark theme'}</button>
             <NavLink to="/settings/preferences" className={linkCls} onClick={() => setMore(false)}><Settings className="h-4 w-4" />Settings</NavLink>
@@ -164,9 +118,6 @@ export function AppShell() {
           </div>
         </div>
       )}
-      <Modal open={showInstallHelp} onOpenChange={setShowInstallHelp} title="Install MyWallet">
-        <p className="text-sm text-muted-foreground">To add MyWallet to your Home Screen, tap the Share button in your browser, then choose <span className="font-medium text-foreground">Add to Home Screen</span>.</p>
-      </Modal>
       <QuickAddHost />
     </div>
   );

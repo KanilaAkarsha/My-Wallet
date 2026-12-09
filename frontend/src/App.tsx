@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Suspense, lazy, useEffect, type ReactElement } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
+import { PWAInstallProvider } from '@/components/PWAInstallButton';
 import { setUnauthorizedHandler, ApiError } from '@/lib/api';
 import { useAuth } from '@/store/auth';
 import { applyTheme, useUI } from '@/store/ui';
@@ -20,7 +21,7 @@ import { NewTransactionPage, TransactionDetail, TransactionsPage } from './pages
 import { TransfersPage } from './pages/Transfers';
 import { VaultPage } from './pages/Vault';
 
-const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, refetchOnMount: 'always', retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2, refetchOnWindowFocus: false } } });
+const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, refetchOnMount: 'always', retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2, refetchOnWindowFocus: 'always', refetchOnReconnect: 'always' } } });
 
 function Protected({ role }: { role?: 'admin' }) {
   const { me, loading } = useAuth();
@@ -45,9 +46,10 @@ export default function App() {
   return (
     <QueryClientProvider client={qc}>
       <BrowserRouter>
-        <Boot />
-        <Suspense fallback={<div className="grid min-h-dvh place-items-center text-sm text-muted-foreground">Loading…</div>}>
-        <Routes>
+        <PWAInstallProvider>
+          <Boot />
+          <Suspense fallback={<div className="grid min-h-dvh place-items-center text-sm text-muted-foreground">Loading…</div>}>
+          <Routes>
           <Route path="/login" element={<Guest><LoginPage /></Guest>} />
           <Route path="/register" element={<Guest><RegisterPage /></Guest>} />
           <Route path="/auth/google/done" element={<GoogleDonePage />} />
@@ -91,8 +93,9 @@ export default function App() {
           <Route element={<Protected role="admin" />}><Route element={<AppShell />}><Route path="/admin" element={<AdminPage />} /></Route></Route>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="*" element={<div className="grid min-h-dvh place-items-center text-center"><div><h1 className="text-2xl font-semibold">Page not found</h1><a className="text-brand" href="/dashboard">Go to dashboard</a></div></div>} />
-        </Routes>
-        </Suspense>
+          </Routes>
+          </Suspense>
+        </PWAInstallProvider>
       </BrowserRouter>
     </QueryClientProvider>
   );

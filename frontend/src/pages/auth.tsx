@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
+import { PWAInstallButton } from '@/components/PWAInstallButton';
 import { Button, ErrorBox, Field, Input } from '@/components/ui/primitives';
 import { ApiError, apiUrl, get, post, setCsrf } from '@/lib/api';
 import { useAuth } from '@/store/auth';
@@ -19,6 +20,7 @@ function Shell({ title, sub, children }: { title: string; sub?: string; children
           <p className="text-sm text-muted-foreground">{sub ?? 'Own Your Money. Build Your Future.'}</p>
         </div>
         <div className="rounded-lg border bg-card p-5 shadow-sm">{children}</div>
+        <PWAInstallButton className="mt-4 w-full" />
       </div>
     </div>
   );
