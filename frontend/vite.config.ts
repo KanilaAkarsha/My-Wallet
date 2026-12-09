@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
     server: { port: 5173, proxy: { '/api': { target: env.API_URL || 'http://localhost:4000', changeOrigin: false } } },
-    build: { sourcemap: false, chunkSizeWarningLimit: 900 },
+    build: { sourcemap: false, chunkSizeWarningLimit: 900, manifest: 'asset-manifest.json' },
     test: { environment: 'jsdom', globals: true, setupFiles: ['./src/test/setup.ts'], css: false, include: ['src/**/*.test.{ts,tsx}'] },
   };
 });
