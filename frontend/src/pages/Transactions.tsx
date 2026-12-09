@@ -1,9 +1,9 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, RotateCcw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { TransactionForm } from '@/components/TransactionForm';
 import { useGet, useSend } from '@/components/ui/hooks';
 import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Modal, Money, MoneyInput, PageHeader, Select, Skeleton, Textarea } from '@/components/ui/primitives';
@@ -41,13 +41,22 @@ export function TransactionsPage({ fixedType, title }: { fixedType?: 'income' | 
   const [accountId, setAccountId] = useState('');
   const [open, setOpen] = useState(false);
   const accounts = useGet<{ accounts: any[] }>(['accounts'], '/accounts');
+  const location = useLocation();
+  const previousLocationKey = useRef(location.key);
   useEffect(() => { const t = setTimeout(() => setDq(q), 300); return () => clearTimeout(t); }, [q]);
+  const queryType = fixedType ?? type;
   const list = useInfiniteQuery({
-    queryKey: ['transactions', dq, type, accountId],
+    queryKey: ['transactions', dq, queryType, accountId],
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => api('GET', '/transactions', undefined, { query: { q: dq, type, accountId, limit: 25, cursor: pageParam } }),
+    queryFn: ({ pageParam }) => api('GET', '/transactions', undefined, { query: { q: dq, type: queryType, accountId, limit: 25, cursor: pageParam } }),
     getNextPageParam: (p: any) => p.nextCursor ?? undefined,
   });
+  useEffect(() => {
+    if (previousLocationKey.current === location.key) return;
+    previousLocationKey.current = location.key;
+    void accounts.refetch();
+    void list.refetch();
+  }, [location.key]);
   const items = list.data?.pages.flatMap((p: any) => p.items) ?? [];
   return (
     <div>
