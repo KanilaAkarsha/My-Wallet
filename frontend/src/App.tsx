@@ -39,6 +39,19 @@ function Boot() {
   const theme = useUI((s) => s.theme);
   useEffect(() => { applyTheme(theme); }, [theme]);
   useEffect(() => { setUnauthorizedHandler(() => { clear(); qc.clear(); }); void load(); }, [load, clear]);
+  useEffect(() => {
+    let wasHidden = document.visibilityState === 'hidden';
+    const refreshOnReturn = () => {
+      if (document.visibilityState === 'hidden') {
+        wasHidden = true;
+      } else if (wasHidden) {
+        wasHidden = false;
+        window.location.reload();
+      }
+    };
+    document.addEventListener('visibilitychange', refreshOnReturn);
+    return () => document.removeEventListener('visibilitychange', refreshOnReturn);
+  }, []);
   return null;
 }
 
