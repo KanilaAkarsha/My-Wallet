@@ -21,7 +21,7 @@ import { NewTransactionPage, TransactionDetail, TransactionsPage } from './pages
 import { TransfersPage } from './pages/Transfers';
 import { VaultPage } from './pages/Vault';
 
-const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, refetchOnMount: 'always', retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2, refetchOnWindowFocus: 'always', refetchOnReconnect: 'always' } } });
+const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, refetchOnMount: 'always', retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2, refetchOnWindowFocus: false } } });
 
 function Protected({ role }: { role?: 'admin' }) {
   const { me, loading } = useAuth();
@@ -39,19 +39,6 @@ function Boot() {
   const theme = useUI((s) => s.theme);
   useEffect(() => { applyTheme(theme); }, [theme]);
   useEffect(() => { setUnauthorizedHandler(() => { clear(); qc.clear(); }); void load(); }, [load, clear]);
-  useEffect(() => {
-    let wasHidden = document.visibilityState === 'hidden';
-    const refreshOnReturn = () => {
-      if (document.visibilityState === 'hidden') {
-        wasHidden = true;
-      } else if (wasHidden) {
-        wasHidden = false;
-        window.location.reload();
-      }
-    };
-    document.addEventListener('visibilitychange', refreshOnReturn);
-    return () => document.removeEventListener('visibilitychange', refreshOnReturn);
-  }, []);
   return null;
 }
 

@@ -50,6 +50,8 @@ export function TransactionsPage({ fixedType, title }: { fixedType?: 'income' | 
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => api('GET', '/transactions', undefined, { query: { q: dq, type: queryType, accountId, limit: 25, cursor: pageParam } }),
     getNextPageParam: (p: any) => p.nextCursor ?? undefined,
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
   });
   useEffect(() => {
     if (previousLocationKey.current === location.key) return;
