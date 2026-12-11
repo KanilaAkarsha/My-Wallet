@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Suspense, lazy, useEffect, type ReactElement } from 'react';
+import { App as NativeApp } from '@capacitor/app';
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { PWAInstallProvider } from '@/components/PWAInstallButton';
@@ -39,6 +41,22 @@ function Boot() {
   const theme = useUI((s) => s.theme);
   useEffect(() => { applyTheme(theme); }, [theme]);
   useEffect(() => { setUnauthorizedHandler(() => { clear(); qc.clear(); }); void load(); }, [load, clear]);
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let listener: PluginListenerHandle | undefined;
+    let disposed = false;
+    void NativeApp.addListener('backButton', ({ canGoBack }) => {
+      if (canGoBack) window.history.back();
+      else void NativeApp.exitApp();
+    }).then((handle) => {
+      if (disposed) void handle.remove();
+      else listener = handle;
+    }).catch((error: unknown) => console.error('Unable to register Android back button handler', error));
+    return () => {
+      disposed = true;
+      void listener?.remove();
+    };
+  }, []);
   return null;
 }
 

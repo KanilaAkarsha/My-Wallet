@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MyWallet</string>
+    <string name="title_activity_main">MyWallet</string>
+    <string name="package_name">com.kanilaakarsha.mywallet</string>
+    <string name="custom_url_scheme">com.kanilaakarsha.mywallet</string>
+</resources>

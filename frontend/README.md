@@ -16,3 +16,6 @@ For a separate frontend/API deployment, set `VITE_API_URL` at frontend build tim
 
 ## Install on mobile or desktop
 The production site is installable as a Progressive Web App (PWA). Open it over HTTPS in a supported browser and choose **Install app** in the app header (or browser install menu). On iPhone/iPad, open the site in Safari, tap **Share**, then **Add to Home Screen**. The service worker caches only the static app shell and assets; API responses and financial data are never cached.
+
+## Android and iOS app shells
+The Capacitor projects wrap the deployed website at `https://my-wallet-three-mauve.vercel.app`, so sign-in and API requests keep using the website's same-origin routing. From this directory, run `npm run cap:sync`, then `npm run cap:android` or `npm run cap:ios` to open the native project in Android Studio or Xcode. Android builds require Android Studio/SDK; iOS builds require macOS with full Xcode. App-store release also requires your developer accounts, signing, and store setup.
