@@ -73,7 +73,7 @@ export function AccountsPage() {
       </Card>}
       {error ? <ErrorBox error={error} retry={() => void refetch()} /> : isLoading ? <Skeleton className="h-40" /> : accounts.length === 0 ? <Card><Empty title="No accounts yet" hint="Add cash, a bank account or an e-wallet." /></Card> : (
         <>
-          <div className="mb-4 flex flex-wrap gap-3">{data?.totals.map((t) => <Card key={`total-${t.currency}`} className="px-4 py-3"><p className="text-xs text-muted-foreground">Account total ({t.currency})</p><Money value={t.total} currency={t.currency} className="text-xl font-semibold" /></Card>)}{data?.cardBills?.map((t: any) => <Card key={`card-${t.currency}`} className="px-4 py-3"><p className="text-xs text-muted-foreground">Credit card bills ({t.currency})</p><Money value={t.total} currency={t.currency} className="text-xl font-semibold" /></Card>)}</div>
+          <div className="mb-4 flex flex-wrap gap-3">{data?.totals.map((t) => <Card key={`total-${t.currency}`} className="px-4 py-3"><p className="text-xs text-muted-foreground">Account total ({t.currency})</p><Money value={t.total} currency={t.currency} className="text-xl font-semibold" /></Card>)}{data?.cardBills?.map((t: any) => <Card key={`card-${t.currency}`} className="px-4 py-3"><p className="text-xs text-muted-foreground">Credit card bills ({t.currency})</p><Money value={t.total} currency={t.currency} className="text-xl font-semibold" />{t.daysUntilDue != null && <p className="mt-1 text-xs text-muted-foreground">Due in {t.daysUntilDue} day{t.daysUntilDue === 1 ? '' : 's'} · {fmtDate(t.nextDueAt)}</p>}</Card>)}</div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {accounts.map((a) => (
               <Link key={a.id} to={`/accounts/${a.id}`}>

@@ -72,7 +72,11 @@ accountsRouter.get('/', validate({ query: z.object({ includeArchived: z.enum(['t
     if (account.type === 'credit_card') cardBills[account.currency] = (cardBills[account.currency] ?? 0n) + (balanceMinor < 0n ? -balanceMinor : 0n);
     else totals[account.currency] = (totals[account.currency] ?? 0n) + balanceMinor;
   }
-  res.json({ accounts, totals: Object.entries(totals).map(([currency, v]) => ({ currency, total: money(v, currency) })), cardBills: Object.entries(cardBills).map(([currency, v]) => ({ currency, total: money(v, currency) })) });
+  const cardAccountIds = [...map.values()].filter(({ account }) => account.type === 'credit_card' && !account.hidden).map(({ account }) => account._id);
+  const dueRows: any[] = cardAccountIds.length ? await Transaction.find({ userId: oid(userId), accountId: { $in: cardAccountIds }, type: 'expense', status: 'posted', deletedAt: null, cardPaymentDueAt: { $ne: null } }).select('cardPaymentDueAt').lean() : [];
+  const nextDueAt = dueRows.map((t) => t.cardPaymentDueAt as Date).sort((a, b) => a.getTime() - b.getTime())[0];
+  const daysUntilDue = nextDueAt ? Math.max(0, Math.ceil((nextDueAt.getTime() - Date.now()) / 86_400_000)) : null;
+  res.json({ accounts, totals: Object.entries(totals).map(([currency, v]) => ({ currency, total: money(v, currency) })), cardBills: Object.entries(cardBills).map(([currency, v]) => ({ currency, total: money(v, currency), ...(nextDueAt ? { nextDueAt, daysUntilDue } : {}) })) });
 }));
 
 accountsRouter.post('/', enforceLimit('accounts', Account, { status: 'active' }), validate({ body: createBody }), h(async (req, res) => {
