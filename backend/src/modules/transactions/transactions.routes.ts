@@ -22,6 +22,10 @@ const createBody = z
     date: isoDate.default(() => new Date()),
     description: z.string().max(1000).optional(),
     notes: z.string().max(2000).optional(),
+    owedBy: z.string().trim().min(1).max(100).optional(),
+    owedAmount: decimal.optional(),
+    cardPaymentDueAt: isoDate.optional(),
+    cardPaymentReminderAt: isoDate.optional(),
     tags: tags.optional(),
     status: z.enum(['pending', 'posted']).default('posted'),
     direction: z.enum(['in', 'out']).optional(),
@@ -88,9 +92,21 @@ transactionsRouter.post('/', idempotent(), validate({ body: createBody }), h(asy
   const { userId } = authed(req);
   const b = req.body as z.infer<typeof createBody>;
   const account = await loadActiveAccount(userId, b.accountId);
+  if (!!b.owedBy !== !!b.owedAmount) throw badRequest('Add both the person who owes you and the amount');
+  if ((b.owedBy || b.owedAmount) && b.type !== 'expense') throw badRequest('Expense reimbursements can only be added to expenses');
+  if ((b.cardPaymentDueAt || b.cardPaymentReminderAt) && (b.type !== 'expense' || account.type !== 'credit_card')) throw badRequest('Payment reminders can only be added to credit card expenses');
+  if (b.cardPaymentDueAt && b.cardPaymentReminderAt && b.cardPaymentReminderAt > b.cardPaymentDueAt) throw badRequest('Reminder time must be before the payment due date');
+  if (b.owedAmount && toMinor(b.owedAmount, account.currency) > toMinor(b.amount, account.currency)) throw badRequest('The amount owed cannot exceed the expense');
   const tx = await createTransaction(userId, {
     ...b, amountMinor: toMinor(b.amount, account.currency), idempotencyKey: req.header('idempotency-key') ?? undefined,
   });
+  if (b.owedBy) {
+    tx.owedBy = b.owedBy;
+    tx.owedAmountMinor = toMinor(b.owedAmount!, account.currency);
+  }
+  if (b.cardPaymentDueAt) tx.cardPaymentDueAt = b.cardPaymentDueAt;
+  if (b.cardPaymentReminderAt) tx.cardPaymentReminderAt = b.cardPaymentReminderAt;
+  if (b.owedBy || b.cardPaymentDueAt) await tx.save();
   res.status(201).json(txDto(tx));
 }));
 

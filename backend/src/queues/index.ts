@@ -50,7 +50,7 @@ export const handlers: Record<JobName, () => Promise<unknown>> = {
 
 const SCHEDULE: { name: JobName; pattern: string }[] = [
   { name: 'recurring.run', pattern: '5 0 * * *' },
-  { name: 'notifications.scan', pattern: '0 7 * * *' },
+  { name: 'notifications.scan', pattern: '*/15 * * * *' },
   { name: 'insights.compute', pattern: '30 2 * * *' },
   { name: 'monthly.summary', pattern: '0 8 1 * *' },
   { name: 'retention.purge', pattern: '0 3 * * *' },

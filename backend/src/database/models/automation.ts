@@ -92,7 +92,7 @@ const notificationSchema = new Schema<any>(
     userId: userRef(),
     type: {
       type: String,
-      enum: ['bill_due', 'budget_alert', 'savings_milestone', 'recurring_reminder', 'subscription_renewal', 'debt_due', 'monthly_summary', 'system'],
+      enum: ['bill_due', 'budget_alert', 'savings_milestone', 'recurring_reminder', 'subscription_renewal', 'debt_due', 'card_payment_due', 'monthly_summary', 'system'],
       required: true,
     },
     title: { type: String, required: true, maxlength: 120 },

@@ -26,7 +26,7 @@ export function TxRow({ t }: { t: any }) {
         <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-full', s === 'in' ? 'bg-brand-soft text-income' : s === 'out' ? 'bg-expense/10 text-expense' : 'bg-muted text-muted-foreground')}><Icon className="h-4 w-4" /></span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{t.title}</span>
-          <span className="block text-xs text-muted-foreground">{fmtDate(t.date)} · <span className="capitalize">{t.type.replace('_', ' ')}</span>{t.status !== 'posted' && <> · <span className="capitalize">{t.status}</span></>}</span>
+          <span className="block text-xs text-muted-foreground">{fmtDate(t.date)} · <span className="capitalize">{t.type.replace('_', ' ')}</span>{t.owedBy && <> · Owed by {t.owedBy}</>}{t.cardPaymentDueAt && <> · Card due {fmtDate(t.cardPaymentDueAt)}</>}{t.status !== 'posted' && <> · <span className="capitalize">{t.status}</span></>}</span>
         </span>
         <Money value={t.amount} currency={t.currency} sign tone={s === 'in' ? 'income' : s === 'out' ? 'expense' : undefined} className="text-sm font-medium" />
       </Link>
@@ -144,6 +144,8 @@ export function TransactionDetail() {
         <div className="flex items-center justify-between"><Money value={t.amount} currency={t.currency} className="text-3xl font-semibold" /><Badge tone={t.status === 'posted' ? 'good' : t.status === 'reversed' ? 'bad' : 'neutral'}>{t.status}</Badge></div>
         {t.description && <p className="text-sm">{t.description}</p>}
         {t.notes && <p className="text-sm text-muted-foreground">{t.notes}</p>}
+        {t.owedBy && <div className="rounded-md bg-brand-soft p-3 text-sm"><p className="font-medium">Money owed to you</p><p>{t.owedBy} owes you <Money value={t.owedAmount} currency={t.currency} /> from this expense.</p></div>}
+        {t.cardPaymentDueAt && <div className="rounded-md bg-muted p-3 text-sm"><p className="font-medium">Credit card payment</p><p>Due {new Date(t.cardPaymentDueAt).toLocaleString()}.</p>{t.cardPaymentReminderAt && <p className="text-muted-foreground">Reminder set for {new Date(t.cardPaymentReminderAt).toLocaleString()}.</p>}</div>}
         {t.reversedById && <p className="text-sm text-warn">This transaction was reversed by an offsetting entry; the original stays on record.</p>}
         {t.reversalOf && <p className="text-sm text-muted-foreground">This is a reversal entry.</p>}
         {(post.error || reverse.error || remove.error) && <ErrorBox error={post.error ?? reverse.error ?? remove.error} />}

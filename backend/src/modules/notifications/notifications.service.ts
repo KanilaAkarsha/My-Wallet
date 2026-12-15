@@ -1,4 +1,4 @@
-import { Bill, Budget, Debt, Notification, Profile, Subscription, User } from '../../database/models/index.js';
+import { Bill, Budget, Debt, Notification, Profile, Subscription, Transaction, User } from '../../database/models/index.js';
 import { getMailer } from '../auth/mailer.js';
 import { budgetDto } from '../budgets/budgets.service.js';
 import { milestoneReached } from '../../services/goals.js';
@@ -75,6 +75,19 @@ export async function scanNotifications(userId: string, now = new Date()): Promi
     const days = Math.ceil((d.dueDate.getTime() - now.getTime()) / DAY);
     if (days >= 0 && days <= 5) await count(notify(userId, { type: 'debt_due', title: `Payment due ${days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`}: ${d.counterparty}`, link: `/debts/${d._id}`, dedupeKey: `debt:${d._id}:${isoDay(d.dueDate)}` }));
     else if (days < 0) await count(notify(userId, { type: 'debt_due', title: `Payment overdue: ${d.counterparty}`, link: `/debts/${d._id}`, dedupeKey: `debt:${d._id}:${isoDay(d.dueDate)}:overdue` }));
+  }
+
+  const cardPayments: any[] = await Transaction.find({ userId, deletedAt: null, type: 'expense', status: 'posted', cardPaymentReminderAt: { $lte: now }, cardPaymentReminderSentAt: null }).lean();
+  for (const t of cardPayments) {
+    await notify(userId, {
+      type: 'card_payment_due',
+      title: `Credit card payment due ${t.cardPaymentDueAt && t.cardPaymentDueAt > now ? `by ${isoDay(t.cardPaymentDueAt)}` : 'now'}`,
+      body: `Reminder for ${t.title}.`,
+      link: `/transactions/${t._id}`,
+      dedupeKey: `card-payment:${t._id}`,
+    });
+    await Transaction.updateOne({ _id: t._id, userId, cardPaymentReminderSentAt: null }, { $set: { cardPaymentReminderSentAt: now } });
+    created++;
   }
 
   const budgets: any[] = await Budget.find({ userId, deletedAt: null, status: 'active', startDate: { $lte: now }, endDate: { $gt: now } }).lean();
