@@ -165,21 +165,21 @@ export function DebtsPage() {
   const [open, setOpen] = useState(false);
   const { data, isLoading, error } = useGet<any>(['debts'], '/debts');
   const accounts = useGet<{ accounts: any[] }>(['accounts'], '/accounts');
-  const f = useForm<z.infer<typeof debtSchema>>({ resolver: zodResolver(debtSchema), defaultValues: { kind: 'borrowed', interestRatePercent: '0', interestMethod: 'none', paymentFrequency: 'monthly', dueDate: '' } });
+  const f = useForm<z.infer<typeof debtSchema>>({ resolver: zodResolver(debtSchema), defaultValues: { kind: 'lent', interestRatePercent: '0', interestMethod: 'none', paymentFrequency: 'one_time', dueDate: '' } });
   const create = useSend('POST', '/debts', { idempotent: true, onSuccess: () => { setOpen(false); f.reset(); } });
   const rows: any[] = (data?.debts ?? []).filter((d: any) => d.status !== 'archived');
   return (
     <>
-      <ListShell title="Debts & loans" add="Add debt" action={() => setOpen(true)} loading={isLoading} error={error} empty={!rows.length}>
+      <ListShell title="Debts & loans" sub="Track money you owe and money others owe you, including amounts not tied to an expense." add="Add money owed" action={() => { f.reset({ kind: 'lent', interestRatePercent: '0', interestMethod: 'none', paymentFrequency: 'one_time', dueDate: '' }); setOpen(true); }} loading={isLoading} error={error} empty={!rows.length}>
         <div className="mb-4 grid grid-cols-2 gap-3"><Card className="p-4"><p className="text-xs text-muted-foreground">I owe</p><Money value={data?.outstandingLiabilities} className="text-xl font-semibold" tone="expense" /></Card><Card className="p-4"><p className="text-xs text-muted-foreground">Owed to me</p><Money value={data?.outstandingReceivables} className="text-xl font-semibold" tone="income" /></Card></div>
         <div className="grid gap-3 sm:grid-cols-2">{rows.map((d) => (
           <Link key={d.id} to={`/debts/${d.id}`}><Card className="space-y-2 p-4 hover:shadow-md"><div className="flex justify-between"><span className="font-medium">{d.counterparty}</span><Badge tone={d.direction === 'receivable' ? 'good' : 'neutral'}>{d.kind.replace('_', ' ')}</Badge></div><Progress value={d.repaidPercent} /><p className="text-sm"><Money value={d.totalOwed} currency={d.currency} /> outstanding · {d.repaidPercent}% repaid</p></Card></Link>
         ))}</div>
       </ListShell>
-      <Modal open={open} onOpenChange={setOpen} title="Add debt or loan">
+      <Modal open={open} onOpenChange={setOpen} title="Add money owed or debt">
         <form onSubmit={f.handleSubmit((v) => create.mutate({ kind: v.kind, counterparty: v.counterparty, principal: v.principal, interestRatePercent: v.interestRatePercent, interestMethod: Number(v.interestRatePercent) > 0 && v.interestMethod === 'none' ? 'simple' : v.interestMethod, paymentFrequency: v.paymentFrequency, ...(v.dueDate ? { dueDate: iso(v.dueDate) } : {}), ...(v.creditCardAccountId ? { creditCardAccountId: v.creditCardAccountId } : {}), ...(v.kind !== 'installment' && v.accountId ? { accountId: v.accountId } : {}) } as any))} className="space-y-4" noValidate>
           <Field label="Type"><Select aria-label="Debt type" {...f.register('kind')}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
-          <Field label="Person / lender" error={f.formState.errors.counterparty?.message}><Input {...f.register('counterparty')} /></Field>
+          <Field label={f.watch('kind') === 'lent' ? 'Person who owes you' : 'Person / lender'} error={f.formState.errors.counterparty?.message}><Input {...f.register('counterparty')} /></Field>
           <Field label="Amount" error={f.formState.errors.principal?.message}><Controller control={f.control} name="principal" render={({ field }) => <MoneyInput {...field} />} /></Field>
           <Field label="Interest (% per year)" error={f.formState.errors.interestRatePercent?.message}><Input inputMode="decimal" {...f.register('interestRatePercent')} /></Field>
           <Field label="Interest method"><Select {...f.register('interestMethod')}><option value="none">None</option><option value="simple">Simple</option><option value="reducing_balance">Reducing balance</option></Select></Field>
@@ -188,7 +188,7 @@ export function DebtsPage() {
             <Field label="Payment schedule"><Select aria-label="Payment schedule" {...f.register('paymentFrequency')}><option value="monthly">Monthly</option><option value="weekly">Weekly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option><option value="one_time">One time</option></Select></Field>
           </>}
           {f.watch('kind') === 'installment' && <Field label="Credit card (optional)" hint="Link this installment to a card to track the purchase and payments in its balance."><Select aria-label="Installment credit card" {...f.register('creditCardAccountId')}><option value="">Track without a card</option>{(accounts.data?.accounts ?? []).filter((a) => a.type === 'credit_card' && a.status === 'active').map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>}
-          {f.watch('kind') !== 'installment' && <Field label="Account (optional)" hint="Where borrowed money arrived, or lent money came from. Leave empty to only track it."><Select {...f.register('accountId')}><option value="">Track only</option>{(accounts.data?.accounts ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>}
+          {f.watch('kind') !== 'installment' && <Field label="Account (optional)" hint={f.watch('kind') === 'lent' ? 'Select the account the money came from, or leave empty to track this separately without changing an account balance.' : 'Where borrowed money arrived, or lent money came from. Leave empty to only track it.'}><Select {...f.register('accountId')}><option value="">Track only</option>{(accounts.data?.accounts ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>}
           {create.error && <ErrorBox error={create.error} />}
           <Button type="submit" className="w-full" loading={create.isPending}>Save</Button>
         </form>
