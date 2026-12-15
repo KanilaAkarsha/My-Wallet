@@ -21,6 +21,7 @@ import { BillsPage, RecurringPage, SubscriptionsPage } from './pages/Schedules';
 import { ProfilePage, SettingsPage } from './pages/Settings';
 import { NewTransactionPage, TransactionDetail, TransactionsPage } from './pages/Transactions';
 import { TransfersPage } from './pages/Transfers';
+import { CardPaymentPage } from './pages/CardPayment';
 import { VaultPage } from './pages/Vault';
 
 const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, refetchOnMount: 'always', retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2, refetchOnWindowFocus: false } } });
@@ -87,6 +88,7 @@ export default function App() {
               <Route path="/accounts" element={<AccountsPage />} />
               <Route path="/accounts/:id" element={<AccountDetail />} />
               <Route path="/transfers" element={<TransfersPage />} />
+              <Route path="/card-payment" element={<CardPaymentPage />} />
               <Route path="/categories" element={<CategoriesPage />} />
               <Route path="/budgets" element={<BudgetsPage />} />
               <Route path="/budgets/new" element={<BudgetsPage startOpen />} />

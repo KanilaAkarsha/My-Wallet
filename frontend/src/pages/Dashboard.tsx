@@ -28,8 +28,8 @@ export default function Dashboard() {
         <div className="mt-1 space-y-1 text-3xl font-semibold tracking-tight sm:text-4xl">{(d.balance.total ?? []).length ? d.balance.total.map((x: any) => <p key={x.currency}><Money value={x.amount} currency={x.currency} /></p>) : <p><Money value="0" currency={c} /></p>}</div>
         <div className="mt-3 flex flex-wrap gap-2">{d.balance.accounts.filter((a: any) => !a.hidden).slice(0, 4).map((a: any) => <span key={a.id} className="rounded-full bg-white/15 px-3 py-1 text-xs">{a.name} · <Money value={a.balance} currency={a.currency} /></span>)}</div>
       </Card>
-      {!!d.balance.cardBills?.length && <div className="grid gap-3 sm:grid-cols-2">{d.balance.cardBills.map((b: any) => <Card key={b.currency} className="p-4"><p className="text-xs text-muted-foreground">Credit card bills to pay ({b.currency})</p><Money value={b.amount} currency={b.currency} className="mt-1 block text-xl font-semibold" />{b.daysUntilDue != null && <p className="mt-1 text-xs text-muted-foreground">Next due in {b.daysUntilDue} day{b.daysUntilDue === 1 ? '' : 's'} · {fmtDate(b.nextDueAt)}</p>}</Card>)}</div>}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {!!d.balance.cardBills?.length && <div className="grid items-stretch gap-3 sm:grid-cols-2">{d.balance.cardBills.map((b: any) => <Card key={b.currency} className="flex h-full flex-col p-4"><p className="text-xs text-muted-foreground">Credit card bills to pay ({b.currency})</p><Money value={b.amount} currency={b.currency} className="mt-1 block text-xl font-semibold" />{b.daysUntilDue != null && <p className="mt-auto pt-2 text-xs text-muted-foreground">Next due in {b.daysUntilDue} day{b.daysUntilDue === 1 ? '' : 's'} · {fmtDate(b.nextDueAt)}</p>}</Card>)}</div>}
+      <div className="grid grid-cols-2 items-stretch gap-3 lg:grid-cols-4">
         <Kpi label="Income" v={k.totalIncome} c={c} tone="income" />
         <Kpi label="Expenses" v={k.totalExpenses} c={c} tone="expense" />
         <Kpi label="Net cash flow" v={k.netCashFlow} c={c} tone="auto" />
