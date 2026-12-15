@@ -43,7 +43,7 @@ const detailsSchema = accountFields.superRefine(validateCreditLimit);
 const schema = accountFields.extend({ openingBalance: z.string().regex(/^-?\d{1,15}(\.\d{1,2})?$/, 'e.g. 5000 or 5000.50') }).superRefine(validateCreditLimit);
 
 export function AccountsPage() {
-  const { data, isLoading, error, refetch } = useGet<{ accounts: any[]; totals: any[] }>(['accounts'], '/accounts');
+  const { data, isLoading, error, refetch } = useGet<{ accounts: any[]; totals: any[]; cardBills: any[] }>(['accounts'], '/accounts');
   const [open, setOpen] = useState(false);
   const f = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { type: 'bank', openingBalance: '0', creditLimit: '' } });
   const create = useSend('POST', '/accounts', { onSuccess: () => { setOpen(false); f.reset(); } });

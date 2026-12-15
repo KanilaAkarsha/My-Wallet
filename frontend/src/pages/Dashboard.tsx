@@ -24,10 +24,11 @@ export default function Dashboard() {
       <PageHeader title="Dashboard" action={<Select value={range} onChange={(e) => setRange(e.target.value)} className="w-40" aria-label="Date range">{RANGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>} />
       {noData && <Card className="p-5"><Empty title="Let’s set up your first account" hint="Add an account (cash, bank, wallet) to start tracking." action={<Link to="/accounts" className="inline-flex min-h-10 items-center justify-center rounded-md bg-brand px-4 text-sm font-medium text-brand-foreground hover:opacity-90">Add account</Link>} /></Card>}
       <Card className="bg-brand p-5 text-brand-foreground">
-        <p className="text-sm opacity-80">Total balance</p>
-        <p className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl"><Money value={d.balance.total} currency={c} /></p>
+        <p className="text-sm opacity-80">Account balance (excluding credit cards)</p>
+        <div className="mt-1 space-y-1 text-3xl font-semibold tracking-tight sm:text-4xl">{(d.balance.total ?? []).length ? d.balance.total.map((x: any) => <p key={x.currency}><Money value={x.amount} currency={x.currency} /></p>) : <p><Money value="0" currency={c} /></p>}</div>
         <div className="mt-3 flex flex-wrap gap-2">{d.balance.accounts.filter((a: any) => !a.hidden).slice(0, 4).map((a: any) => <span key={a.id} className="rounded-full bg-white/15 px-3 py-1 text-xs">{a.name} · <Money value={a.balance} currency={a.currency} /></span>)}</div>
       </Card>
+      {!!d.balance.cardBills?.length && <div className="grid gap-3 sm:grid-cols-2">{d.balance.cardBills.map((b: any) => <Card key={b.currency} className="p-4"><p className="text-xs text-muted-foreground">Credit card bills to pay ({b.currency})</p><Money value={b.amount} currency={b.currency} className="mt-1 block text-xl font-semibold" />{b.daysUntilDue != null && <p className="mt-1 text-xs text-muted-foreground">Next due in {b.daysUntilDue} day{b.daysUntilDue === 1 ? '' : 's'} · {fmtDate(b.nextDueAt)}</p>}</Card>)}</div>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Income" v={k.totalIncome} c={c} tone="income" />
         <Kpi label="Expenses" v={k.totalExpenses} c={c} tone="expense" />

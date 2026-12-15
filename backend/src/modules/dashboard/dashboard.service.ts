@@ -44,13 +44,22 @@ async function bucketTotals(userId: string, from: Date, to: Date, unit: 'month' 
 }
 
 export async function dashboardSummary(userId: string, range: { from: Date; to: Date }, tz: string, currency: string) {
+  const now = new Date();
   const balances = await allBalances(userId); // authoritative, never cached
   const totalsBalance: Record<string, bigint> = {};
-  for (const { account, balanceMinor } of balances.values()) totalsBalance[account.currency] = (totalsBalance[account.currency] ?? 0n) + balanceMinor;
+  const cardBalance: Record<string, bigint> = {};
+  const cardIds: any[] = [];
+  for (const { account, balanceMinor } of balances.values()) {
+    if (account.type === 'credit_card') {
+      if (!account.hidden) cardBalance[account.currency] = (cardBalance[account.currency] ?? 0n) + (balanceMinor < 0n ? -balanceMinor : 0n);
+      cardIds.push(account._id);
+    } else totalsBalance[account.currency] = (totalsBalance[account.currency] ?? 0n) + balanceMinor;
+  }
+  const cardDueRows: any[] = cardIds.length ? await Transaction.find({ userId, accountId: { $in: cardIds }, type: 'expense', status: 'posted', deletedAt: null, cardPaymentDueAt: { $ne: null } }).select('cardPaymentDueAt').lean() : [];
+  const nextCardDueAt: Date | null = cardDueRows.map((t) => t.cardPaymentDueAt as Date).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+  const cardDaysUntilDue = nextCardDueAt ? Math.max(0, Math.ceil((nextCardDueAt.getTime() - now.getTime()) / 86_400_000)) : null;
 
   const t = await periodTotals(userId, range.from, range.to);
-  const now = new Date();
-
   const goals: any[] = await SavingsGoal.find({ userId, deletedAt: null, status: { $ne: 'archived' } }).lean();
   const savings = sumBy(goals.map((g) => ({ currency: g.currency, v: BigInt(g.currentMinor) })));
 
@@ -133,7 +142,7 @@ export async function dashboardSummary(userId: string, range: { from: Date; to: 
   return {
     range: { from: range.from, to: range.to },
     currency,
-    balance: { total: fmt(totalsBalance), accounts: [...balances.values()].map(({ account, balanceMinor }) => ({ id: String(account._id), name: account.name, hidden: !!account.hidden, currency: account.currency, balance: money(balanceMinor, account.currency) })) },
+    balance: { total: fmt(totalsBalance), cardBills: Object.entries(cardBalance).map(([currency, v]) => ({ currency, amount: money(v, currency), nextDueAt: nextCardDueAt, daysUntilDue: cardDaysUntilDue })), accounts: [...balances.values()].map(({ account, balanceMinor }) => ({ id: String(account._id), name: account.name, type: account.type, hidden: !!account.hidden, currency: account.currency, balance: money(balanceMinor, account.currency) })) },
     kpis: {
       totalIncome: money(t.incomeMinor, currency), totalExpenses: money(t.expenseMinor, currency), netCashFlow: money(t.netMinor, currency),
       savings: fmt(savings), budgetRemaining: fmt(remaining), outstandingDebt: fmt(debtTotals), savingsRatePercent: savingsRate,
