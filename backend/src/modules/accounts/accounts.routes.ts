@@ -67,8 +67,12 @@ accountsRouter.get('/', validate({ query: z.object({ includeArchived: z.enum(['t
   const accounts = [...map.values()].map(({ account, balanceMinor }) => dto(account, balanceMinor)).sort((a, b) => a.name.localeCompare(b.name));
   // Totals are per currency: balances in different currencies are never added together.
   const totals: Record<string, bigint> = {};
-  for (const { account, balanceMinor } of map.values()) if (!account.hidden) totals[account.currency] = (totals[account.currency] ?? 0n) + balanceMinor;
-  res.json({ accounts, totals: Object.entries(totals).map(([currency, v]) => ({ currency, total: money(v, currency) })) });
+  const cardBills: Record<string, bigint> = {};
+  for (const { account, balanceMinor } of map.values()) if (!account.hidden) {
+    if (account.type === 'credit_card') cardBills[account.currency] = (cardBills[account.currency] ?? 0n) + (balanceMinor < 0n ? -balanceMinor : 0n);
+    else totals[account.currency] = (totals[account.currency] ?? 0n) + balanceMinor;
+  }
+  res.json({ accounts, totals: Object.entries(totals).map(([currency, v]) => ({ currency, total: money(v, currency) })), cardBills: Object.entries(cardBills).map(([currency, v]) => ({ currency, total: money(v, currency) })) });
 }));
 
 accountsRouter.post('/', enforceLimit('accounts', Account, { status: 'active' }), validate({ body: createBody }), h(async (req, res) => {
