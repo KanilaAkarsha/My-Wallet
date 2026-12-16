@@ -171,7 +171,7 @@ export function DebtsPage() {
   return (
     <>
       <ListShell title="Debts & loans" sub="Track money you owe and money others owe you, including amounts not tied to an expense." add="Add money owed" action={() => { f.reset({ kind: 'lent', interestRatePercent: '0', interestMethod: 'none', paymentFrequency: 'one_time', dueDate: '' }); setOpen(true); }} loading={isLoading} error={error} empty={!rows.length}>
-        <div className="mb-4 grid grid-cols-2 gap-3"><Card className="p-4"><p className="text-xs text-muted-foreground">I owe</p><Money value={data?.outstandingLiabilities} className="text-xl font-semibold" tone="expense" /></Card><Card className="p-4"><p className="text-xs text-muted-foreground">Owed to me</p><Money value={data?.outstandingReceivables} className="text-xl font-semibold" tone="income" /></Card></div>
+        <div className="mb-4 grid items-stretch gap-3 sm:grid-cols-2"><DebtTotal title="I owe" totals={data?.outstandingLiabilities} tone="expense" /><DebtTotal title="Owed to me" totals={data?.outstandingReceivables} tone="income" /></div>
         <div className="grid gap-3 sm:grid-cols-2">{rows.map((d) => (
           <Link key={d.id} to={`/debts/${d.id}`}><Card className="space-y-2 p-4 hover:shadow-md"><div className="flex justify-between"><span className="font-medium">{d.counterparty}</span><Badge tone={d.direction === 'receivable' ? 'good' : 'neutral'}>{d.kind.replace('_', ' ')}</Badge></div><Progress value={d.repaidPercent} /><p className="text-sm"><Money value={d.totalOwed} currency={d.currency} /> outstanding · {d.repaidPercent}% repaid</p></Card></Link>
         ))}</div>
@@ -195,6 +195,10 @@ export function DebtsPage() {
       </Modal>
     </>
   );
+}
+
+function DebtTotal({ title, totals, tone }: { title: string; totals?: { currency: string; total: string }[]; tone: 'expense' | 'income' }) {
+  return <Card className="flex min-h-24 flex-col p-4"><p className="text-xs text-muted-foreground">{title}</p>{totals?.length ? <div className="mt-1 space-y-1">{totals.map((item) => <Money key={item.currency} value={item.total} currency={item.currency} className="block text-xl font-semibold" tone={tone} />)}</div> : <p className="mt-1 text-xl font-semibold text-muted-foreground">—</p>}</Card>;
 }
 
 export function DebtDetail() {
