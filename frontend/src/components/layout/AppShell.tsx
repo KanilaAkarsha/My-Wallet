@@ -69,7 +69,7 @@ export function AppShell() {
     <div className="flex min-h-dvh">
       <aside className={cn('sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-card p-3 md:flex', sidebarCollapsed ? 'w-[72px]' : 'w-60')} aria-label="Main navigation">
         <div className="mb-4 flex items-center gap-2 px-2 py-2">
-          <div className="grid h-8 w-8 place-items-center rounded-md bg-brand text-brand-foreground"><Wallet className="h-4 w-4" /></div>
+          <img src="/icons/icon-192.png" alt="" className="h-8 w-8 rounded-md object-cover" />
           {!sidebarCollapsed && <span className="font-semibold">MyWallet</span>}
         </div>
         <nav className="nav-scrollbar flex-1 space-y-0.5 overflow-y-auto">
