@@ -68,10 +68,10 @@ export function AppShell() {
   return (
     <div className="flex min-h-dvh">
       <aside className={cn('sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-card p-3 md:flex', sidebarCollapsed ? 'w-[72px]' : 'w-60')} aria-label="Main navigation">
-        <div className="mb-4 flex items-center gap-2 px-2 py-2">
-          <img src="/icons/icon-192.png" alt="" className="h-8 w-8 rounded-md object-cover" />
+        <NavLink to="/dashboard" aria-label="MyWallet home" className={cn('mb-4 flex h-12 items-center gap-2 rounded-md px-3', sidebarCollapsed && 'justify-center px-0')}>
+          <img src="/icons/icon-192.png" alt="MyWallet logo" className="block h-8 w-8 shrink-0 rounded-md object-contain" />
           {!sidebarCollapsed && <span className="font-semibold">MyWallet</span>}
-        </div>
+        </NavLink>
         <nav className="nav-scrollbar flex-1 space-y-0.5 overflow-y-auto">
           {NAV.map((n) => <NavLink key={n.to} to={n.to} className={linkCls} title={n.label}><n.icon className="h-4 w-4 shrink-0" />{!sidebarCollapsed && n.label}</NavLink>)}
           {(me?.role === 'admin' || me?.role === 'super_admin') && <NavLink to="/admin" className={linkCls}><Shield className="h-4 w-4" />{!sidebarCollapsed && 'Admin'}</NavLink>}
@@ -109,6 +109,10 @@ export function AppShell() {
         <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="absolute inset-0 bg-black/50" onClick={() => setMore(false)} />
           <div className="nav-scrollbar absolute inset-y-0 left-0 w-72 overflow-y-auto bg-card p-3">
+            <NavLink to="/dashboard" aria-label="MyWallet home" onClick={() => setMore(false)} className="mb-4 flex h-12 items-center gap-2 rounded-md px-3">
+              <img src="/icons/icon-192.png" alt="MyWallet logo" className="block h-8 w-8 shrink-0 rounded-md object-contain" />
+              <span className="font-semibold">MyWallet</span>
+            </NavLink>
             {NAV.map((n) => <NavLink key={n.to} to={n.to} className={linkCls} onClick={() => setMore(false)}><n.icon className="h-4 w-4" />{n.label}</NavLink>)}
             <button className={cn(linkCls({ isActive: false }), 'w-full')} onClick={toggleBalances}><Eye className="h-4 w-4" />{hideBalances ? 'Show balances' : 'Hide balances'}</button>
             <button className={cn(linkCls({ isActive: false }), 'w-full')} onClick={() => setTheme(isDark ? 'light' : 'dark')}>{isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}{isDark ? 'Light theme' : 'Dark theme'}</button>
