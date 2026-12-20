@@ -6,7 +6,7 @@ import { authed, requireAuth } from '../../middleware/auth.js';
 import { validate } from '../../middleware/validate.js';
 import { enforceLimit } from '../billing/limits.js';
 import { reconcile } from '../../services/finance/ledger.js';
-import { accountBalance, allBalances, userProfile } from '../../services/ledger.service.js';
+import { accountBalance, allBalances, balanceWithInterest, userProfile } from '../../services/ledger.service.js';
 import { conflict } from '../../shared/errors.js';
 import { currencyCode, h, idParams, isoDate, money, signedDecimal, toMinor } from '../../shared/http.js';
 import { findOwned } from '../../shared/ownership.js';
@@ -22,6 +22,8 @@ const createBody = z
     creditLimit: signedDecimal.optional(),
     notes: z.string().trim().max(500).optional(),
     hidden: z.boolean().optional(),
+    annualInterestRate: z.number().min(0).max(100).optional(),
+    interestEffectiveAt: isoDate.optional(),
   })
   .strict()
   .superRefine((body, ctx) => {
@@ -38,6 +40,8 @@ const updateBody = z.object({
   hidden: z.boolean(),
   type: z.enum(ACCOUNT_TYPES),
   creditLimit: signedDecimal.nullable(),
+  annualInterestRate: z.number().min(0).max(100),
+  interestEffectiveAt: isoDate.nullable(),
 }).partial().strict();
 
 export const dto = (a: any, balanceMinor?: bigint) => ({
@@ -46,11 +50,16 @@ export const dto = (a: any, balanceMinor?: bigint) => ({
   type: a.type,
   currency: a.currency,
   openingBalance: money(BigInt(a.openingBalanceMinor), a.currency),
+  annualInterestRate: Number(a.annualInterestRateBps ?? 0) / 100,
+  interestEffectiveAt: a.interestEffectiveAt ?? null,
   ...(a.creditLimitMinor !== undefined ? {
     creditLimit: money(BigInt(a.creditLimitMinor), a.currency),
     ...(balanceMinor !== undefined ? { availableCredit: money(BigInt(a.creditLimitMinor) + balanceMinor, a.currency) } : {}),
   } : {}),
-  ...(balanceMinor !== undefined ? { balance: money(balanceMinor, a.currency), balanceMinor: balanceMinor.toString() } : {}),
+  ...(balanceMinor !== undefined ? (() => {
+    const { balanceMinor: currentMinor, accruedInterestMinor } = balanceWithInterest(a, balanceMinor);
+    return { balance: money(currentMinor, a.currency), balanceMinor: currentMinor.toString(), accruedInterest: money(accruedInterestMinor, a.currency), ledgerBalance: money(balanceMinor, a.currency) };
+  })() : {}),
   notes: a.notes ?? null,
   hidden: !!a.hidden,
   status: a.status,
@@ -69,8 +78,9 @@ accountsRouter.get('/', validate({ query: z.object({ includeArchived: z.enum(['t
   const totals: Record<string, bigint> = {};
   const cardBills: Record<string, bigint> = {};
   for (const { account, balanceMinor } of map.values()) if (!account.hidden) {
-    if (account.type === 'credit_card') cardBills[account.currency] = (cardBills[account.currency] ?? 0n) + (balanceMinor < 0n ? -balanceMinor : 0n);
-    else totals[account.currency] = (totals[account.currency] ?? 0n) + balanceMinor;
+    const currentMinor = balanceWithInterest(account, balanceMinor).balanceMinor;
+    if (account.type === 'credit_card') cardBills[account.currency] = (cardBills[account.currency] ?? 0n) + (currentMinor < 0n ? -currentMinor : 0n);
+    else totals[account.currency] = (totals[account.currency] ?? 0n) + currentMinor;
   }
   const cardAccountIds = [...map.values()].filter(({ account }) => account.type === 'credit_card' && !account.hidden).map(({ account }) => account._id);
   const dueRows: any[] = cardAccountIds.length ? await Transaction.find({ userId: oid(userId), accountId: { $in: cardAccountIds }, type: 'expense', status: 'posted', deletedAt: null, cardPaymentDueAt: { $ne: null } }).select('cardPaymentDueAt').lean() : [];
@@ -90,6 +100,7 @@ accountsRouter.post('/', enforceLimit('accounts', Account, { status: 'active' })
       openingBalanceMinor: b.type === 'credit_card' ? 0n : toMinor(b.openingBalance, currency),
       creditLimitMinor: b.creditLimit === undefined ? undefined : toMinor(b.creditLimit, currency),
       notes: b.notes, hidden: b.hidden ?? false,
+      annualInterestRateBps: Math.round((b.annualInterestRate ?? 0) * 100), interestEffectiveAt: b.interestEffectiveAt,
     });
     res.status(201).json(dto(a, BigInt(a.openingBalanceMinor)));
   } catch (e) {
@@ -109,6 +120,8 @@ accountsRouter.patch('/:id', validate({ params: idParams, body: updateBody }), h
   const a = await findOwned(Account, userId, req.params.id, 'Account', { deletedAt: null });
   const { creditLimit, ...fields } = req.body as z.infer<typeof updateBody>;
   Object.assign(a, fields);
+  if (req.body.annualInterestRate !== undefined) a.annualInterestRateBps = Math.round(req.body.annualInterestRate * 100);
+  if (req.body.interestEffectiveAt !== undefined) a.interestEffectiveAt = req.body.interestEffectiveAt ?? undefined;
   if (creditLimit !== undefined) {
     if (creditLimit === null) a.creditLimitMinor = undefined;
     else {

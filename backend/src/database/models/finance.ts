@@ -11,6 +11,8 @@ const accountSchema = new Schema<any>(
     type: { type: String, enum: ACCOUNT_TYPES, required: true },
     currency: { ...currencyField(), immutable: true },
     openingBalanceMinor: minorField(),
+    annualInterestRateBps: { type: Number, min: 0, max: 10000, default: 0 },
+    interestEffectiveAt: Date,
     creditLimitMinor: {
       ...minorField({ required: false, min: 1n }),
       required: function (this: any) { return this.type === 'credit_card'; },

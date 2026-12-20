@@ -7,6 +7,13 @@ import { oid } from '../database/models/common.js';
 
 const COUNTED = ['posted', 'reversed'];
 
+export function balanceWithInterest(account: any, balanceMinor: bigint, now = new Date()): { balanceMinor: bigint; accruedInterestMinor: bigint } {
+  const rateBps = BigInt(account.annualInterestRateBps ?? 0);
+  const days = account.interestEffectiveAt ? Math.max(0, Math.floor((now.getTime() - new Date(account.interestEffectiveAt).getTime()) / 86_400_000)) : 0;
+  const accruedInterestMinor = balanceMinor > 0n && rateBps > 0n ? balanceMinor * rateBps * BigInt(days) / 3_650_000n : 0n;
+  return { balanceMinor: balanceMinor + accruedInterestMinor, accruedInterestMinor };
+}
+
 export async function groupsFor(match: Record<string, unknown>, extraId: Record<string, unknown> = {}, session?: ClientSession): Promise<(Group & { key: Record<string, unknown> })[]> {
   const rows = (await Transaction.aggregate([{ $match: { ...match, status: { $in: COUNTED }, deletedAt: null } }, GROUP_STAGE(extraId)])
     .session(session ?? null)
