@@ -69,7 +69,7 @@ export function AppShell() {
     <div className="flex min-h-dvh">
       <aside className={cn('sticky top-0 hidden h-dvh shrink-0 flex-col border-r bg-card p-3 md:flex', sidebarCollapsed ? 'w-[72px]' : 'w-60')} aria-label="Main navigation">
         <NavLink to="/dashboard" aria-label="MyWallet home" className={cn('mb-4 flex h-12 items-center gap-2 rounded-md px-3', sidebarCollapsed && 'justify-center px-0')}>
-          <img src="/icons/icon-192.png" alt="MyWallet logo" className="block h-8 w-8 shrink-0 rounded-md object-contain" />
+          <img src="/icons/mywallet-logo-1024.png" alt="MyWallet logo" className="block h-8 w-8 shrink-0 object-contain" />
           {!sidebarCollapsed && <span className="font-semibold">MyWallet</span>}
         </NavLink>
         <nav className="nav-scrollbar flex-1 space-y-0.5 overflow-y-auto">
@@ -110,7 +110,7 @@ export function AppShell() {
           <div className="absolute inset-0 bg-black/50" onClick={() => setMore(false)} />
           <div className="nav-scrollbar absolute inset-y-0 left-0 w-72 overflow-y-auto bg-card p-3">
             <NavLink to="/dashboard" aria-label="MyWallet home" onClick={() => setMore(false)} className="mb-4 flex h-12 items-center gap-2 rounded-md px-3">
-              <img src="/icons/icon-192.png" alt="MyWallet logo" className="block h-8 w-8 shrink-0 rounded-md object-contain" />
+              <img src="/icons/mywallet-logo-1024.png" alt="MyWallet logo" className="block h-8 w-8 shrink-0 object-contain" />
               <span className="font-semibold">MyWallet</span>
             </NavLink>
             {NAV.map((n) => <NavLink key={n.to} to={n.to} className={linkCls} onClick={() => setMore(false)}><n.icon className="h-4 w-4" />{n.label}</NavLink>)}
