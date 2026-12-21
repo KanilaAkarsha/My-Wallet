@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'mywallet-shell-v1';
-const ASSET_CACHE = 'mywallet-assets-v1';
+const SHELL_CACHE = 'mywallet-shell-v2';
+const ASSET_CACHE = 'mywallet-assets-v2';
 const SHELL_URLS = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
