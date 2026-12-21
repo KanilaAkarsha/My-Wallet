@@ -82,9 +82,6 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur sm:px-6">
           <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setMore(true)} aria-label="Open menu"><Menu className="h-5 w-5" /></Button>
-          <NavLink to="/dashboard" aria-label="MyWallet home" className="flex h-10 w-10 shrink-0 items-center justify-center">
-            <img src="/icons/mywallet-logo-1024.png" alt="MyWallet logo" className="block h-8 w-8 object-contain" />
-          </NavLink>
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-sm font-medium">{greeting}, {greetingName}</p>
           </div>
