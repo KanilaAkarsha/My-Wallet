@@ -72,9 +72,10 @@ export default function Dashboard() {
   );
 }
 
-function Kpi({ label, v, c = 'LKR', text, tone }: { label: string; v?: string | null | { currency: string; amount: string }[]; c?: string; text?: string; tone?: 'income' | 'expense' | 'auto' }) {
+function Kpi({ label, v, c = 'LKR', text, tone, bold = true }: { label: string; v?: string | null | { currency: string; amount: string }[]; c?: string; text?: string; tone?: 'income' | 'expense' | 'auto'; bold?: boolean }) {
+  const valueClass = bold ? 'mt-1 text-lg font-semibold' : 'mt-1 text-lg font-normal';
   const value = Array.isArray(v)
-    ? v.length ? <div className="mt-1 space-y-0.5 text-lg font-semibold">{v.map((item) => <p key={item.currency}><Money value={item.amount} currency={item.currency} tone={tone} /></p>)}</div> : <Money value="0" currency={c} tone={tone} />
-    : <Money value={v} currency={c} tone={tone} />;
-  return <Card className="p-4"><p className="text-xs text-muted-foreground">{label}</p>{text != null ? <p className="mt-1 text-lg font-semibold">{text}</p> : value}</Card>;
+    ? v.length ? <div className={`${valueClass} space-y-0.5`}>{v.map((item) => <p key={item.currency}><Money value={item.amount} currency={item.currency} tone={tone} /></p>)}</div> : <p className={valueClass}><Money value="0" currency={c} tone={tone} /></p>
+    : <p className={valueClass}><Money value={v} currency={c} tone={tone} /></p>;
+  return <Card className="p-4"><p className="text-xs text-muted-foreground">{label}</p>{text != null ? <p className={valueClass}>{text}</p> : value}</Card>;
 }
